@@ -1,0 +1,20 @@
+item_recipe: mmoitems;a1
+conditions:
+  - '%vault_eco_balance_fixed% >= 2000'
+  - '%PlayerCurrency_power% >= 5'
+  - '%player_gamemode% == SURVIVAL'
+priority: 1
+category: example_craft
+actions_when_crafted:
+  - '[console] money take %player% 2000'
+requires: []
+
+
+settings:
+  - 'hide_required_items_flags: true'
+  - 'ignore_required_items_custom_model_data: true'
+  - 'ignore_required_items_enchants: true'
+  - 'ignore_required_items_name: true'
+  - 'ignore_required_items_lore: true'
+  - 'one_time_crafting: false'
+  - 'no_item: false'

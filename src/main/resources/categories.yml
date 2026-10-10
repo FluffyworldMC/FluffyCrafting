@@ -1,0 +1,31 @@
+crops:
+  item:
+    material: GREEN_WOOL
+    custom_model_data: 0
+    display_name: '&ecrops Quest'
+    lore:
+    - '&7Earn crops by farming.'
+    item_flags:
+    - HIDE_ATTRIBUTES
+example_craft:
+  item:
+    material: BOOK
+    custom_model_data: 0
+    display_name: '&eExamples'
+    lore:
+    - '&7Here you can find the &cExamples'
+    - '&7of the server.'
+    item_flags:
+    - HIDE_ATTRIBUTES
+
+
+example_craft45:
+  item:
+    material: BOOK
+    custom_model_data: 0
+    display_name: '&eExamples'
+    lore:
+    - '&7Here you can find the &cExamples'
+    - '&7of the server.'
+    item_flags:
+    - HIDE_ATTRIBUTES

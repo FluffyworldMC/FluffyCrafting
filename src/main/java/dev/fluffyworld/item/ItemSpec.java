@@ -1,0 +1,458 @@
+package dev.fluffyworld.item;
+
+import dev.fluffyworld.hook.MmoItemsHook;
+import dev.fluffyworld.util.Text;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public final class ItemSpec {
+
+    public enum Mode {
+        VANILLA,
+        MMO,
+        MMO_ID,
+        INVALID
+    }
+
+    private final Mode mode;
+    private final String raw;
+    private final Material material;
+    private final String type;
+    private final String id;
+    private final int amount;
+    private final Integer customModelData;
+    private final String displayName;
+    private final List<String> lore;
+    private final Map<Enchantment, Integer> enchants;
+
+    private ItemSpec(
+            Mode mode,
+            String raw,
+            Material material,
+            String type,
+            String id,
+            int amount,
+            Integer customModelData,
+            String displayName,
+            List<String> lore,
+            Map<Enchantment, Integer> enchants
+    ) {
+        this.mode = mode;
+        this.raw = raw;
+        this.material = material;
+        this.type = type;
+        this.id = id;
+        this.amount = amount;
+        this.customModelData = customModelData;
+        this.displayName = displayName;
+        this.lore = lore;
+        this.enchants = enchants;
+    }
+
+    public static ItemSpec parse(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return invalid(raw);
+        }
+        List<String> parts = split(raw.trim());
+        if (parts.isEmpty()) {
+            return invalid(raw);
+        }
+        if (parts.get(0).equalsIgnoreCase("mmoitems")) {
+            return parseMmo(raw, parts);
+        }
+        Material material = Material.matchMaterial(parts.get(0));
+        if (material == null || material.isAir()) {
+            return invalid(raw);
+        }
+        int amount = 1;
+        Integer cmd = null;
+        String name = null;
+        List<String> lore = null;
+        Map<Enchantment, Integer> enchants = null;
+        for (int i = 1; i < parts.size(); i++) {
+            String part = parts.get(i);
+            if (part.toLowerCase(Locale.ROOT).startsWith("cmd=")) {
+                try {
+                    cmd = Integer.parseInt(part.substring(4).trim());
+                } catch (NumberFormatException exception) {
+                    return invalid(raw);
+                }
+            } else if (part.toLowerCase(Locale.ROOT).startsWith("name=")) {
+                name = part.substring(5);
+            } else if (part.toLowerCase(Locale.ROOT).startsWith("lore=")) {
+                if (lore == null) {
+                    lore = new ArrayList<>();
+                }
+                lore.add(part.substring(5));
+            } else if (part.toLowerCase(Locale.ROOT).startsWith("ench=")) {
+                enchants = parseEnchants(part.substring(5));
+            } else {
+                try {
+                    amount = Math.max(1, Integer.parseInt(part));
+                } catch (NumberFormatException exception) {
+                    return invalid(raw);
+                }
+            }
+        }
+        return new ItemSpec(Mode.VANILLA, raw, material, null, null, amount, cmd, name, lore, enchants);
+    }
+
+    private static ItemSpec parseMmo(String raw, List<String> parts) {
+        if (parts.size() == 2) {
+            return new ItemSpec(Mode.MMO_ID, raw, null, null, parts.get(1), 1, null, null, null, null);
+        }
+        if (parts.size() == 3 || parts.size() == 4) {
+            int amount = 1;
+            if (parts.size() == 4) {
+                try {
+                    amount = Math.max(1, Integer.parseInt(parts.get(3)));
+                } catch (NumberFormatException exception) {
+                    return invalid(raw);
+                }
+            }
+            if (parts.get(1).isBlank() || parts.get(2).isBlank()) {
+                return invalid(raw);
+            }
+            return new ItemSpec(Mode.MMO, raw, null, parts.get(1), parts.get(2), amount, null, null, null, null);
+        }
+        return invalid(raw);
+    }
+
+    public static String write(ItemStack stack, MmoItemsHook hook) {
+        if (ItemTags.isTemplate(stack)) {
+            String stored = ItemTags.storedRaw(stack);
+            if (stored != null && !stored.isBlank()) {
+                return stored;
+            }
+        }
+        int amount = Math.max(1, stack.getAmount());
+        Integer storedAmount = ItemTags.storedAmount(stack);
+        if (storedAmount != null && storedAmount > 0) {
+            amount = storedAmount;
+        }
+        String[] mmo = hook.read(stack);
+        if (mmo == null) {
+            mmo = ItemTags.storedMmo(stack);
+        }
+        if (mmo != null) {
+            return "mmoitems;" + mmo[0] + ";" + mmo[1] + ";" + amount;
+        }
+        StringBuilder builder = new StringBuilder(stack.getType().name()).append(';').append(amount);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null && meta.hasCustomModelData()) {
+            builder.append(";cmd=").append(meta.getCustomModelData());
+        }
+        if (meta != null && meta.hasDisplayName()) {
+            builder.append(";name=").append(escape(Text.legacy(meta.displayName())));
+        }
+        if (meta != null && meta.hasLore() && meta.lore() != null) {
+            for (Component line : meta.lore()) {
+                builder.append(";lore=").append(escape(Text.legacy(line)));
+            }
+        }
+        if (!stack.getEnchantments().isEmpty()) {
+            builder.append(";ench=").append(writeEnchants(stack.getEnchantments()));
+        }
+        return builder.toString();
+    }
+
+    public int amount() {
+        return amount;
+    }
+
+    public boolean valid() {
+        return mode != Mode.INVALID;
+    }
+
+    public boolean matches(
+            ItemStack stack,
+            boolean ignoreCmd,
+            boolean ignoreEnchants,
+            boolean ignoreName,
+            boolean ignoreLore,
+            MmoItemsHook hook
+    ) {
+        if (!valid() || stack == null || stack.getType().isAir()) {
+            return false;
+        }
+        if (mode == Mode.MMO || mode == Mode.MMO_ID) {
+            String[] read = hook.read(stack);
+            if (read == null) {
+                return false;
+            }
+            if (mode == Mode.MMO_ID) {
+                return read[1].equalsIgnoreCase(id);
+            }
+            return read[0].equalsIgnoreCase(type) && read[1].equalsIgnoreCase(id);
+        }
+        if (stack.getType() != material) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (!ignoreCmd) {
+            int have = 0;
+            if (meta != null && meta.hasCustomModelData()) {
+                have = meta.getCustomModelData();
+            }
+            int want = customModelData == null ? 0 : customModelData;
+            if (have != want) {
+                return false;
+            }
+        }
+        if (!ignoreEnchants && !enchantsOf(stack).equals(enchants == null ? Map.of() : enchants)) {
+            return false;
+        }
+        if (!ignoreName) {
+            String have = meta != null && meta.hasDisplayName() ? Text.legacy(meta.displayName()) : "";
+            String want = displayName == null ? "" : displayName;
+            if (!have.equals(want)) {
+                return false;
+            }
+        }
+        if (!ignoreLore && !loreOf(meta).equals(lore == null ? List.of() : lore)) {
+            return false;
+        }
+        return true;
+    }
+
+    public boolean sameIngredient(
+            ItemSpec other,
+            boolean ignoreCmd,
+            boolean ignoreEnchants,
+            boolean ignoreName,
+            boolean ignoreLore
+    ) {
+        if (other == null || !valid() || !other.valid() || mode != other.mode) {
+            return false;
+        }
+        if (mode == Mode.MMO_ID) {
+            return id.equalsIgnoreCase(other.id);
+        }
+        if (mode == Mode.MMO) {
+            return type.equalsIgnoreCase(other.type) && id.equalsIgnoreCase(other.id);
+        }
+        if (material != other.material) {
+            return false;
+        }
+        if (!ignoreCmd && cmd() != other.cmd()) {
+            return false;
+        }
+        if (!ignoreEnchants && !enchantMap().equals(other.enchantMap())) {
+            return false;
+        }
+        if (!ignoreName && !name().equals(other.name())) {
+            return false;
+        }
+        return ignoreLore || loreLines().equals(other.loreLines());
+    }
+
+    private int cmd() {
+        return customModelData == null ? 0 : customModelData;
+    }
+
+    private Map<Enchantment, Integer> enchantMap() {
+        return enchants == null ? Map.of() : enchants;
+    }
+
+    private String name() {
+        return displayName == null ? "" : displayName;
+    }
+
+    private List<String> loreLines() {
+        return lore == null ? List.of() : lore;
+    }
+
+    public List<ItemStack> createStacks(MmoItemsHook hook) {
+        ItemStack base = createBase(hook);
+        if (base == null) {
+            return List.of(missing());
+        }
+        int max = Math.max(1, base.getMaxStackSize());
+        int left = amount;
+        List<ItemStack> stacks = new ArrayList<>();
+        while (left > 0) {
+            ItemStack part = base.clone();
+            int give = Math.min(max, left);
+            part.setAmount(give);
+            stacks.add(part);
+            left -= give;
+        }
+        return stacks;
+    }
+
+    public boolean resolvable(MmoItemsHook hook) {
+        return createBase(hook) != null;
+    }
+
+    public ItemStack display(MmoItemsHook hook, boolean hideFlags) {
+        ItemStack base = createBase(hook);
+        String tagType = type;
+        String tagId = id;
+        if (base == null) {
+            base = missing();
+        } else {
+            int shown = amount;
+            int max = Math.max(1, base.getMaxStackSize());
+            if (shown > max) {
+                List<Component> lines = base.lore() == null ? new ArrayList<>() : new ArrayList<>(base.lore());
+                lines.add(Text.component("&7x" + shown));
+                base.lore(lines);
+                shown = max;
+            }
+            base.setAmount(Math.max(1, shown));
+            String[] read = hook.read(base);
+            if (read != null) {
+                tagType = read[0];
+                tagId = read[1];
+            }
+        }
+        if (hideFlags) {
+            ItemMeta meta = base.getItemMeta();
+            if (meta != null) {
+                meta.addItemFlags(ItemFlag.values());
+                base.setItemMeta(meta);
+            }
+        }
+        return ItemTags.markTemplate(base, amount, tagType, tagId, raw);
+    }
+
+    private ItemStack createBase(MmoItemsHook hook) {
+        ItemStack created = switch (mode) {
+            case MMO -> hook.create(type, id);
+            case MMO_ID -> hook.createById(id);
+            case VANILLA -> new ItemStack(material);
+            case INVALID -> null;
+        };
+        if (created == null) {
+            return null;
+        }
+        if (mode != Mode.VANILLA) {
+            return created;
+        }
+        ItemMeta meta = created.getItemMeta();
+        if (meta == null) {
+            return created;
+        }
+        if (customModelData != null) {
+            meta.setCustomModelData(customModelData);
+        }
+        if (displayName != null) {
+            meta.displayName(Text.component(displayName));
+        }
+        if (lore != null) {
+            List<Component> lines = new ArrayList<>();
+            for (String line : lore) {
+                lines.add(Text.component(line));
+            }
+            meta.lore(lines);
+        }
+        created.setItemMeta(meta);
+        if (enchants != null) {
+            for (Map.Entry<Enchantment, Integer> entry : enchants.entrySet()) {
+                created.addUnsafeEnchantment(entry.getKey(), entry.getValue());
+            }
+        }
+        return created;
+    }
+
+    private ItemStack missing() {
+        ItemStack stack = new ItemStack(Material.BARRIER);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(Text.component("&cไม่พบไอเทม"));
+        if (raw != null && !raw.isBlank()) {
+            meta.lore(List.of(Text.component("&7" + raw)));
+        }
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    private static ItemSpec invalid(String raw) {
+        return new ItemSpec(Mode.INVALID, raw == null ? "" : raw, null, null, null, 1, null, null, null, null);
+    }
+
+    private static Map<Enchantment, Integer> parseEnchants(String text) {
+        Map<Enchantment, Integer> parsed = new LinkedHashMap<>();
+        if (text == null || text.isBlank()) {
+            return parsed;
+        }
+        for (String token : text.split(",")) {
+            int split = token.lastIndexOf('=');
+            if (split <= 0) {
+                continue;
+            }
+            NamespacedKey key = NamespacedKey.fromString(token.substring(0, split).trim());
+            if (key == null) {
+                continue;
+            }
+            Enchantment enchantment = Registry.ENCHANTMENT.get(key);
+            if (enchantment == null) {
+                continue;
+            }
+            try {
+                parsed.put(enchantment, Integer.parseInt(token.substring(split + 1).trim()));
+            } catch (NumberFormatException ignored) {
+                // ข้ามเลเวลที่อ่านไม่ได้
+            }
+        }
+        return parsed;
+    }
+
+    private static String writeEnchants(Map<Enchantment, Integer> enchants) {
+        List<String> tokens = new ArrayList<>();
+        enchants.entrySet().stream()
+                .sorted((left, right) -> left.getKey().getKey().toString().compareTo(right.getKey().getKey().toString()))
+                .forEach(entry -> tokens.add(entry.getKey().getKey() + "=" + entry.getValue()));
+        return String.join(",", tokens);
+    }
+
+    private static Map<Enchantment, Integer> enchantsOf(ItemStack stack) {
+        return new LinkedHashMap<>(stack.getEnchantments());
+    }
+
+    private static List<String> loreOf(ItemMeta meta) {
+        if (meta == null || !meta.hasLore() || meta.lore() == null) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>();
+        for (Component line : meta.lore()) {
+            lines.add(Text.legacy(line));
+        }
+        return lines;
+    }
+
+    private static List<String> split(String raw) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char character = raw.charAt(i);
+            if (character == '\\' && i + 1 < raw.length()) {
+                current.append(raw.charAt(++i));
+                continue;
+            }
+            if (character == ';') {
+                parts.add(current.toString().trim());
+                current.setLength(0);
+                continue;
+            }
+            current.append(character);
+        }
+        parts.add(current.toString().trim());
+        return parts;
+    }
+
+    private static String escape(String value) {
+        return value.replace("\\", "\\\\").replace(";", "\\;");
+    }
+}

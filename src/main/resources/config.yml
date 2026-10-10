@@ -1,0 +1,38 @@
+sounds:
+  success:
+    sound: minecraft:entity.player.levelup
+    volume: 1.0
+    pitch: 1.0
+  missing-items:
+    sound: minecraft:entity.villager.no
+    volume: 1.0
+    pitch: 1.0
+  not-found:
+    sound: minecraft:block.note_block.bass
+    volume: 1.0
+    pitch: 1.0
+  condition:
+    sound: minecraft:entity.villager.no
+    volume: 1.0
+    pitch: 1.0
+  inventory-full:
+    sound: minecraft:block.note_block.didgeridoo
+    volume: 1.0
+    pitch: 1.0
+
+database:
+  type: h2
+  h2:
+    file: database
+  mysql:
+    host: localhost
+    port: 3306
+    database: minecraft
+    username: root
+    password: ""
+    use-ssl: false
+    table-prefix: fluffycrafting_
+  pool:
+    maximum-pool-size: 10
+    minimum-idle: 2
+    connection-timeout: 10000

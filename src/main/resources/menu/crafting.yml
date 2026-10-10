@@ -1,0 +1,65 @@
+default:
+  rows: 6
+  title: "&eCrafting"
+  fill:
+    slots: '1-12;17-19;21;26-30;35-36;40-53'
+    item:
+      material: BLACK_STAINED_GLASS_PANE
+      custom_model_data: 0
+      display_name: '&8 '
+  results:
+    slot: 20
+  next_crafting:
+    slot: 26
+    item:
+      material: ARROW
+      custom_model_data: 0
+      display_name: '&eถัดไป'
+      lore:
+        - '&7สูตรถัดไป'
+  prev_crafting:
+    slot: 18
+    item:
+      material: ARROW
+      custom_model_data: 0
+      display_name: '&eก่อนหน้า'
+      lore:
+        - '&7สูตรก่อนหน้า'
+  confirm_crafting:
+    slots: '37-39'
+    item:
+      material: GREEN_WOOL
+      custom_model_data: 0
+      display_name: '&aคราฟต์'
+      lore:
+        - '&7ต้องมี'
+        - '{requires}'
+        - '&7เงื่อนไข'
+        - '{conditions}'
+  ingredient_crafting:
+    slots: '13-16;22-25;31-34'
+    item:
+      material: BARRIER
+      custom_model_data: 0
+      display_name: '&7ยังไม่มีวัตถุดิบ'
+      lore:
+        - '&7วางไอเทมที่ช่องนี้'
+  category:
+    slot: 4
+    item:
+      material: BOOK
+      custom_model_data: 0
+      display_name: '&eหมวด'
+  back:
+    slot: 0
+    item:
+      material: ARROW
+      custom_model_data: 0
+      display_name: '&fกลับ'
+      lore:
+        - '&7กลับ'
+    click_actions: []
+example_craft:
+  back:
+    click_actions:
+      - "console_command: dmenu open mmorpg_weapons %player%"
