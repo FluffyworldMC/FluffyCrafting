@@ -14,6 +14,7 @@ import dev.fluffyworld.craft.Conditions;
 import dev.fluffyworld.craft.CraftRecipe;
 import dev.fluffyworld.item.ItemSpec;
 import dev.fluffyworld.util.Tasks;
+import dev.fluffyworld.util.Text;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -28,6 +29,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.List;
+import java.util.StringJoiner;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -144,6 +146,9 @@ final class CraftStudioDialog implements Listener {
         ItemStack result = recipeIcon(recipe);
         shown[RESULT] = display(result);
         values.put("fc_recipe_name", label(recipeName(recipe, result), 35));
+        var files = plugin.files();
+        var confirm = files.craftConfirm(files.craftMenu(recipe.category()), recipe);
+        values.put("fc_confirm_tooltip", confirmTooltip(confirm.item()));
         values.put("fc_category_name", label(categoryName(recipe.category()), 26));
         values.put("fc_result_amount", recipe.noItem() ? "Action reward" :
                 "x" + ItemSpec.parse(recipe.result()).amount());
@@ -171,6 +176,21 @@ final class CraftStudioDialog implements Listener {
         values.put("fc_status", recipe.oneTime() && !plugin.crafted().ready(player) ? "Loading crafting history" :
                 recipe.oneTime() && plugin.crafted().has(player, recipe.id()) ? "Already crafted" :
                 !allowed ? "Conditions not met" : recipe.conditions().isEmpty() ? "No extra conditions" : "Conditions met");
+    }
+
+    private static String confirmTooltip(ItemStack item) {
+        var meta = item == null ? null : item.getItemMeta();
+        if (meta == null) return "CRAFT";
+
+        StringJoiner lines = new StringJoiner("\n");
+        lines.add(meta.hasDisplayName() ? Text.legacy(meta.displayName()) : "CRAFT");
+        List<Component> lore = meta.lore();
+        if (lore != null) {
+            for (Component line : lore) {
+                lines.add("&r" + Text.legacy(line));
+            }
+        }
+        return lines.toString();
     }
 
     private void click(ClickContext context, String action) {

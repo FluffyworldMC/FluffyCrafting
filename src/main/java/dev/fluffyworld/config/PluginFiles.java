@@ -1,8 +1,10 @@
 package dev.fluffyworld.config;
 
 import dev.fluffyworld.FluffyCrafting;
+import dev.fluffyworld.craft.CraftRecipe;
 import dev.fluffyworld.craft.RecipeStore;
 import dev.fluffyworld.item.ItemBuilder;
+import dev.fluffyworld.util.Text;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
@@ -23,6 +25,7 @@ public final class PluginFiles {
     private final Map<String, MenuFrame> craftMenus;
     private final MenuFrame categoryFallback;
     private final MenuFrame craftFallback;
+    private final ConfigurationSection craftingConfig;
 
     private PluginFiles(
             Messages messages,
@@ -31,7 +34,8 @@ public final class PluginFiles {
             Map<String, MenuFrame> categoryMenus,
             Map<String, MenuFrame> craftMenus,
             MenuFrame categoryFallback,
-            MenuFrame craftFallback
+            MenuFrame craftFallback,
+            ConfigurationSection craftingConfig
     ) {
         this.messages = messages;
         this.mainMenu = mainMenu;
@@ -40,6 +44,7 @@ public final class PluginFiles {
         this.craftMenus = craftMenus;
         this.categoryFallback = categoryFallback;
         this.craftFallback = craftFallback;
+        this.craftingConfig = craftingConfig;
     }
 
     public static PluginFiles load(FluffyCrafting plugin) {
@@ -71,7 +76,8 @@ public final class PluginFiles {
                 categoryMenus.menus(),
                 craftMenus.menus(),
                 categoryMenus.fallback(),
-                craftMenus.fallback()
+                craftMenus.fallback(),
+                craftMenus.source()
         );
     }
 
@@ -97,7 +103,7 @@ public final class PluginFiles {
         yaml.createSection(id + ".item", item);
         List<CategoryIcon> updated = readCategories(yaml);
         YamlFiles.replace(file, yaml);
-        return new PluginFiles(messages, mainMenu, updated, categoryMenus, craftMenus, categoryFallback, craftFallback);
+        return new PluginFiles(messages, mainMenu, updated, categoryMenus, craftMenus, categoryFallback, craftFallback, craftingConfig);
     }
 
     public MenuFrame categoryMenu(String id) {
@@ -108,6 +114,36 @@ public final class PluginFiles {
     public MenuFrame craftMenu(String id) {
         MenuFrame found = find(craftMenus, id);
         return found != null ? found : craftFallback;
+    }
+
+    public MenuFrame.Button craftConfirm(MenuFrame frame, CraftRecipe recipe) {
+        if (frame == null) return new MenuFrame.Button(List.of(), null);
+        ConfigurationSection override = confirmOverride(craftingConfig, recipe.category(), recipe.id());
+        MenuFrame.Button button = override == null ? new MenuFrame.Button(frame.confirmSlots(), frame.confirmItem())
+                : MenuFrame.readButton(override, frame.size());
+        return new MenuFrame.Button(button.slots(),
+                Text.expandRecipeLore(button.item(), recipe.requires(), recipe.conditions()));
+    }
+
+    static ConfigurationSection confirmOverride(ConfigurationSection menus, String category, String recipe) {
+        ConfigurationSection specific = confirmSection(menus, recipe);
+        if (specific == null) return null;
+        YamlConfiguration result = new YamlConfiguration();
+        for (String id : new String[]{"default", category, recipe}) {
+            ConfigurationSection section = confirmSection(menus, id);
+            if (section == null) continue;
+            if (section.contains("slot") && !section.contains("slots")) result.set("slots", null);
+            copyInto(result, section);
+        }
+        return result;
+    }
+
+    private static ConfigurationSection confirmSection(ConfigurationSection menus, String id) {
+        if (id == null || id.isBlank()) return null;
+        for (String key : menus.getKeys(false)) {
+            if (key.equalsIgnoreCase(id)) return menus.getConfigurationSection(key + ".confirm_crafting");
+        }
+        return null;
     }
 
     public String resolveCategory(String input) {
@@ -187,7 +223,7 @@ public final class PluginFiles {
             }
             menus.put(id, MenuFrame.parse(merged));
         }
-        return new LoadedMenus(fallback, Map.copyOf(menus));
+        return new LoadedMenus(fallback, Map.copyOf(menus), yaml);
     }
 
     private static ConfigurationSection merge(ConfigurationSection base, ConfigurationSection override) {
@@ -211,7 +247,7 @@ public final class PluginFiles {
         }
     }
 
-    private record LoadedMenus(MenuFrame fallback, Map<String, MenuFrame> menus) {
+    private record LoadedMenus(MenuFrame fallback, Map<String, MenuFrame> menus, ConfigurationSection source) {
     }
 
     private static void ensure(FluffyCrafting plugin, String path) {

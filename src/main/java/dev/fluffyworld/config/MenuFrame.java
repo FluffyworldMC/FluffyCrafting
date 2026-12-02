@@ -221,7 +221,10 @@ public final class MenuFrame {
     }
 
     private static Button button(ConfigurationSection parent, String key, int size) {
-        ConfigurationSection section = parent.getConfigurationSection(key);
+        return readButton(parent.getConfigurationSection(key), size);
+    }
+
+    static Button readButton(ConfigurationSection section, int size) {
         if (section == null) {
             return new Button(List.of(), null);
         }
@@ -246,6 +249,6 @@ public final class MenuFrame {
         return List.of();
     }
 
-    private record Button(List<Integer> slots, ItemStack item) {
+    public record Button(List<Integer> slots, ItemStack item) {
     }
 }

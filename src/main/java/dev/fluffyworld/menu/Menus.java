@@ -697,11 +697,9 @@ public final class Menus {
             holder.backSlot(frame.backSlot());
             holder.backActions(frame.backActions());
         }
-        ItemStack confirm = frame.confirmItem();
-        if (recipe != null) {
-            confirm = Text.expandRecipeLore(confirm, recipe.requires(), recipe.conditions());
-        }
-        placeButton(inventory, holder.confirmSlots(), frame.confirmSlots(), confirm);
+        MenuFrame.Button confirm = recipe == null ? new MenuFrame.Button(frame.confirmSlots(), frame.confirmItem())
+                : plugin.files().craftConfirm(frame, recipe);
+        placeButton(inventory, holder.confirmSlots(), confirm.slots(), confirm.item());
         placeButton(inventory, holder.nextSlots(), frame.nextSlots(), frame.nextItem());
         placeButton(inventory, holder.previousSlots(), frame.previousSlots(), frame.previousItem());
     }
