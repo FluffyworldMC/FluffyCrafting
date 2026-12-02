@@ -1,6 +1,5 @@
 package dev.fluffyworld.menu;
 
-import dev.fluffyworld.craft.RecipeSettings;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.InventoryHolder;
@@ -36,14 +35,14 @@ public final class MenuHolder implements InventoryHolder {
     private final Set<Integer> nextSlots = new LinkedHashSet<>();
     private final Set<Integer> previousSlots = new LinkedHashSet<>();
     private final Map<Integer, String> settingSlots = new LinkedHashMap<>();
-    private RecipeSettings settings = RecipeSettings.defaults();
     private int resultSlot = -1;
     private int backSlot = -1;
-    private int categorySlot = -1;
     private List<String> backActions = List.of();
     private EditSession session;
     private ItemStack ingredientPlaceholder;
     private boolean returned;
+    private boolean saveRequested;
+    private boolean saving;
 
     public MenuHolder(Kind kind) {
         this.kind = kind;
@@ -121,14 +120,6 @@ public final class MenuHolder implements InventoryHolder {
         return settingSlots;
     }
 
-    public RecipeSettings settings() {
-        return settings;
-    }
-
-    public void settings(RecipeSettings settings) {
-        this.settings = settings == null ? RecipeSettings.defaults() : settings;
-    }
-
     public int resultSlot() {
         return resultSlot;
     }
@@ -143,14 +134,6 @@ public final class MenuHolder implements InventoryHolder {
 
     public void backSlot(int backSlot) {
         this.backSlot = backSlot;
-    }
-
-    public int categorySlot() {
-        return categorySlot;
-    }
-
-    public void categorySlot(int categorySlot) {
-        this.categorySlot = categorySlot;
     }
 
     public List<String> backActions() {
@@ -188,7 +171,6 @@ public final class MenuHolder implements InventoryHolder {
         settingSlots.clear();
         resultSlot = -1;
         backSlot = -1;
-        categorySlot = -1;
         backActions = List.of();
     }
 
@@ -198,5 +180,26 @@ public final class MenuHolder implements InventoryHolder {
         }
         returned = true;
         return true;
+    }
+
+    boolean savePending() {
+        return saveRequested || saving;
+    }
+
+    void requestSave() {
+        saveRequested = true;
+    }
+
+    boolean beginSave() {
+        if (!saveRequested) {
+            return false;
+        }
+        saveRequested = false;
+        saving = true;
+        return true;
+    }
+
+    void finishSave() {
+        saving = false;
     }
 }

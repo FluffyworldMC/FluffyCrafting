@@ -2,8 +2,10 @@ package dev.fluffyworld.craft;
 
 import org.bukkit.configuration.ConfigurationSection;
 
-import java.util.ArrayList;
+import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class RecipeSettings {
 
@@ -127,12 +129,58 @@ public final class RecipeSettings {
         return noItem;
     }
 
-    public List<String> lines() {
-        List<String> lines = new ArrayList<>();
+    void write(ConfigurationSection section) {
         for (String key : KEYS) {
-            lines.add(key + ": " + enabled(key));
+            section.set(key, enabled(key));
         }
-        return lines;
+    }
+
+    void writeChanges(ConfigurationSection yaml, RecipeSettings original) {
+        for (String key : KEYS) {
+            if (enabled(key) != original.enabled(key)) {
+                yaml.set("settings." + key, enabled(key));
+            }
+        }
+    }
+
+    static boolean migrateLegacy(ConfigurationSection yaml) throws IOException {
+        List<?> legacy = yaml.getList("settings");
+        if (legacy == null) {
+            return false;
+        }
+        Map<String, Object> settings = new LinkedHashMap<>();
+        for (Object entry : legacy) {
+            if (entry instanceof Map<?, ?> mapping) {
+                for (var pair : mapping.entrySet()) {
+                    if (!(pair.getKey() instanceof String key) || key.isBlank() || pair.getValue() == null) {
+                        throw new IOException("พบคีย์หรือค่าใน settings ที่แปลงไม่ได้");
+                    }
+                    settings.put(key, pair.getValue());
+                }
+                continue;
+            }
+            if (!(entry instanceof String line) || line.indexOf(':') <= 0) {
+                throw new IOException("พบรายการใน settings ที่แปลงไม่ได้");
+            }
+            int colon = line.indexOf(':');
+            String key = clean(line.substring(0, colon));
+            if (key.isEmpty()) {
+                throw new IOException("พบคีย์ว่างใน settings");
+            }
+            String text = line.substring(colon + 1).trim();
+            String value = clean(text);
+            settings.put(key, KEYS.contains(key) || "true".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value)
+                    ? Boolean.parseBoolean(value) : text);
+        }
+        var options = yaml.getRoot().options();
+        char separator = options.pathSeparator();
+        try {
+            options.pathSeparator('\0');
+            yaml.createSection("settings", settings);
+        } finally {
+            options.pathSeparator(separator);
+        }
+        return true;
     }
 
     private void apply(String key, boolean value) {

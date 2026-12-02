@@ -1,6 +1,7 @@
 package dev.fluffyworld.hook;
 
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
@@ -26,7 +27,11 @@ public final class PlaceholderHook {
                         true,
                         plugin.getClass().getClassLoader()
                 );
-                method = api.getMethod("setPlaceholders", Player.class, String.class);
+                try {
+                    method = api.getMethod("setPlaceholders", OfflinePlayer.class, String.class);
+                } catch (NoSuchMethodException ignored) {
+                    method = api.getMethod("setPlaceholders", Player.class, String.class);
+                }
                 ready = true;
             } catch (ReflectiveOperationException exception) {
                 logger.log(Level.WARNING, "เชื่อม PlaceholderAPI ไม่สำเร็จ", exception);

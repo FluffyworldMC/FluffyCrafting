@@ -7,6 +7,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 public final class MenuListener implements Listener {
 
@@ -29,5 +30,10 @@ public final class MenuListener implements Listener {
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
         plugin.menus().close(event);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        plugin.menus().forgetEditor(event.getPlayer());
     }
 }

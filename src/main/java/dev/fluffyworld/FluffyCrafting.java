@@ -19,6 +19,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.File;
+import java.io.IOException;
+import java.util.Map;
 import java.util.logging.Level;
 
 public final class FluffyCrafting extends JavaPlugin {
@@ -27,6 +30,7 @@ public final class FluffyCrafting extends JavaPlugin {
     private static TaskScheduler scheduler;
     private MmoItemsHook mmoItems;
     private PlaceholderHook placeholders;
+    private final Object filesLock = new Object();
     private volatile PluginFiles files;
     private RecipeStore recipes;
     private Menus menus;
@@ -45,7 +49,7 @@ public final class FluffyCrafting extends JavaPlugin {
         crafted = new CraftedOnce(this, database);
         mmoItems = new MmoItemsHook(getLogger());
         placeholders = new PlaceholderHook(getLogger());
-        recipes = new RecipeStore(this);
+        recipes = new RecipeStore(getDataFolder(), getLogger());
         crafter = new Crafter(this);
         sounds = new CraftSounds(this);
         menus = new Menus(this);
@@ -56,6 +60,9 @@ public final class FluffyCrafting extends JavaPlugin {
             getLogger().log(Level.SEVERE, "โหลด FluffyCrafting ไม่สำเร็จ", exception);
             getServer().getPluginManager().disablePlugin(this);
             return;
+        }
+        if (getServer().getPluginManager().isPluginEnabled("DialogEngine")) {
+            menus.enableStudio();
         }
         CraftCommand command = new CraftCommand(this);
         PluginCommand pluginCommand = getCommand("fcraft");
@@ -85,7 +92,9 @@ public final class FluffyCrafting extends JavaPlugin {
 
     public void reloadFiles() {
         reloadConfig();
-        files = PluginFiles.load(this);
+        synchronized (filesLock) {
+            files = PluginFiles.load(this);
+        }
         recipes.load();
         if (database != null) {
             database.start();
@@ -120,6 +129,17 @@ public final class FluffyCrafting extends JavaPlugin {
 
     public PluginFiles files() {
         return files;
+    }
+
+    public boolean createCategory(String id, Map<String, Object> item) throws IOException {
+        synchronized (filesLock) {
+            PluginFiles updated = files.createCategory(new File(getDataFolder(), "categories.yml"), id, item);
+            if (updated == null) {
+                return false;
+            }
+            files = updated;
+            return true;
+        }
     }
 
     public RecipeStore recipes() {

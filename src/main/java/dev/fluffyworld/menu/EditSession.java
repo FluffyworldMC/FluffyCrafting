@@ -1,52 +1,40 @@
 package dev.fluffyworld.menu;
 
+import dev.fluffyworld.craft.CraftRecipe;
 import dev.fluffyworld.craft.RecipeSettings;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemStack;
+import dev.fluffyworld.craft.RecipeStore;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 
-public final class EditSession {
+final class EditSession {
 
-    private final String recipeId;
-    private String categoryId;
-    private final RecipeSettings settings;
-    private final Map<Integer, ItemStack> items;
+    final CraftRecipe original;
+    final RecipeSettings settings;
+    String category;
+    Integer priority;
+    String result;
+    List<String> requires;
+    List<String> conditions;
+    List<String> actions;
 
-    private EditSession(String recipeId, String categoryId, RecipeSettings settings, Map<Integer, ItemStack> items) {
-        this.recipeId = recipeId;
-        this.categoryId = categoryId;
-        this.settings = settings;
-        this.items = items;
+    EditSession(CraftRecipe recipe) {
+        original = recipe;
+        settings = RecipeSettings.copy(recipe.settings());
+        category = recipe.category();
+        result = recipe.result();
+        requires = recipe.requires();
+        conditions = recipe.conditions();
+        actions = recipe.actions();
     }
 
-    public static EditSession capture(MenuHolder holder, Inventory inventory) {
-        Map<Integer, ItemStack> items = new LinkedHashMap<>();
-        for (int slot : holder.editSlots()) {
-            ItemStack stack = inventory.getItem(slot);
-            items.put(slot, stack == null || stack.getType().isAir() ? null : stack.clone());
+    String priorityText() {
+        if (priority != null) {
+            return priority.toString();
         }
-        return new EditSession(holder.recipeId(), holder.categoryId(), RecipeSettings.copy(holder.settings()), items);
+        return category.equalsIgnoreCase(original.category()) ? Integer.toString(original.priority()) : "";
     }
 
-    public String recipeId() {
-        return recipeId;
-    }
-
-    public String categoryId() {
-        return categoryId;
-    }
-
-    public void categoryId(String categoryId) {
-        this.categoryId = categoryId == null ? "" : categoryId;
-    }
-
-    public RecipeSettings settings() {
-        return settings;
-    }
-
-    public Map<Integer, ItemStack> items() {
-        return items;
+    RecipeStore.Update snapshot(String result, List<String> requires) {
+        return new RecipeStore.Update(result, requires, category, priority, conditions, actions, RecipeSettings.copy(settings));
     }
 }

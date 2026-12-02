@@ -24,7 +24,7 @@ public final class ItemTags {
             data.set(key("mmo_type"), PersistentDataType.STRING, type);
             data.set(key("mmo_id"), PersistentDataType.STRING, id);
         }
-        if (raw != null && !raw.isBlank()) {
+        if (raw != null) {
             data.set(key("raw"), PersistentDataType.STRING, raw);
         }
         copy.setItemMeta(meta);

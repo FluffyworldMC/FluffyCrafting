@@ -1,10 +1,10 @@
 name: FluffyCrafting
 version: '1.0.0'
 main: dev.fluffyworld.FluffyCrafting
-api-version: '1.21'
+api-version: '1.21.7'
 folia-supported: true
 authors: [ FluffyWorld ]
-softdepend: [PlaceholderAPI, MMOItems]
+softdepend: [PlaceholderAPI, MMOItems, DialogEngine]
 libraries:
   - com.zaxxer:HikariCP:6.2.1
   - com.h2database:h2:2.3.232
@@ -13,7 +13,7 @@ libraries:
 commands:
   fcraft:
     description: เปิดเมนูคราฟต์
-    usage: /fcraft [open category|open craft|create|edit|delete|reload]
+    usage: /fcraft [open category|open craft|create|category create <id> <display name>|edit|delete|reload]
     aliases: [fluffycraft, ecraft]
 
 permissions:
@@ -26,8 +26,14 @@ permissions:
   fluffycrafting.create:
     description: สร้างไฟล์สูตรจากไอเทมในมือ
     default: op
+  fluffycrafting.category.create:
+    description: สร้างหมวดจากไอเทมในมือ
+    default: op
   fluffycrafting.edit:
-    description: แก้ไอเทมสูตรแล้วบันทึกลงไฟล์
+    description: แก้ไขสูตรคราฟต์แล้วบันทึกลงไฟล์
+    default: op
+  fluffycrafting.edit.actions:
+    description: แก้คำสั่งที่รันเมื่อคราฟต์สำเร็จ รวมถึงคำสั่งคอนโซล
     default: op
   fluffycrafting.delete:
     description: ลบไฟล์สูตร
@@ -41,6 +47,8 @@ permissions:
     children:
       fluffycrafting.open.other: true
       fluffycrafting.create: true
+      fluffycrafting.category.create: true
       fluffycrafting.edit: true
+      fluffycrafting.edit.actions: true
       fluffycrafting.delete: true
       fluffycrafting.reload: true

@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 public final class ItemSpec {
 
@@ -33,6 +34,7 @@ public final class ItemSpec {
     private final String id;
     private final int amount;
     private final Integer customModelData;
+    private final NamespacedKey itemModel;
     private final String displayName;
     private final List<String> lore;
     private final Map<Enchantment, Integer> enchants;
@@ -45,6 +47,7 @@ public final class ItemSpec {
             String id,
             int amount,
             Integer customModelData,
+            NamespacedKey itemModel,
             String displayName,
             List<String> lore,
             Map<Enchantment, Integer> enchants
@@ -56,6 +59,7 @@ public final class ItemSpec {
         this.id = id;
         this.amount = amount;
         this.customModelData = customModelData;
+        this.itemModel = itemModel;
         this.displayName = displayName;
         this.lore = lore;
         this.enchants = enchants;
@@ -69,8 +73,19 @@ public final class ItemSpec {
         if (parts.isEmpty()) {
             return invalid(raw);
         }
+        NamespacedKey itemModel = null;
+        for (int i = 1; i < parts.size(); i++) {
+            String part = parts.get(i);
+            if (part.toLowerCase(Locale.ROOT).startsWith("item_model=")) {
+                itemModel = NamespacedKey.fromString(part.substring("item_model=".length()).trim());
+                if (itemModel == null) {
+                    return invalid(raw);
+                }
+                parts.remove(i--);
+            }
+        }
         if (parts.get(0).equalsIgnoreCase("mmoitems")) {
-            return parseMmo(raw, parts);
+            return parseMmo(raw, parts, itemModel);
         }
         Material material = Material.matchMaterial(parts.get(0));
         if (material == null || material.isAir()) {
@@ -106,12 +121,12 @@ public final class ItemSpec {
                 }
             }
         }
-        return new ItemSpec(Mode.VANILLA, raw, material, null, null, amount, cmd, name, lore, enchants);
+        return new ItemSpec(Mode.VANILLA, raw, material, null, null, amount, cmd, itemModel, name, lore, enchants);
     }
 
-    private static ItemSpec parseMmo(String raw, List<String> parts) {
+    private static ItemSpec parseMmo(String raw, List<String> parts, NamespacedKey itemModel) {
         if (parts.size() == 2) {
-            return new ItemSpec(Mode.MMO_ID, raw, null, null, parts.get(1), 1, null, null, null, null);
+            return new ItemSpec(Mode.MMO_ID, raw, null, null, parts.get(1), 1, null, itemModel, null, null, null);
         }
         if (parts.size() == 3 || parts.size() == 4) {
             int amount = 1;
@@ -125,7 +140,7 @@ public final class ItemSpec {
             if (parts.get(1).isBlank() || parts.get(2).isBlank()) {
                 return invalid(raw);
             }
-            return new ItemSpec(Mode.MMO, raw, null, parts.get(1), parts.get(2), amount, null, null, null, null);
+            return new ItemSpec(Mode.MMO, raw, null, parts.get(1), parts.get(2), amount, null, itemModel, null, null, null);
         }
         return invalid(raw);
     }
@@ -133,7 +148,7 @@ public final class ItemSpec {
     public static String write(ItemStack stack, MmoItemsHook hook) {
         if (ItemTags.isTemplate(stack)) {
             String stored = ItemTags.storedRaw(stack);
-            if (stored != null && !stored.isBlank()) {
+            if (stored != null) {
                 return stored;
             }
         }
@@ -146,11 +161,13 @@ public final class ItemSpec {
         if (mmo == null) {
             mmo = ItemTags.storedMmo(stack);
         }
-        if (mmo != null) {
-            return "mmoitems;" + mmo[0] + ";" + mmo[1] + ";" + amount;
-        }
-        StringBuilder builder = new StringBuilder(stack.getType().name()).append(';').append(amount);
         ItemMeta meta = stack.getItemMeta();
+        NamespacedKey itemModel = meta == null ? null : meta.getItemModel();
+        String modelOption = itemModel == null ? "" : ";item_model=" + itemModel;
+        if (mmo != null) {
+            return "mmoitems;" + mmo[0] + ";" + mmo[1] + ";" + amount + modelOption;
+        }
+        StringBuilder builder = new StringBuilder(stack.getType().name()).append(';').append(amount).append(modelOption);
         if (meta != null && meta.hasCustomModelData()) {
             builder.append(";cmd=").append(meta.getCustomModelData());
         }
@@ -176,6 +193,10 @@ public final class ItemSpec {
         return mode != Mode.INVALID;
     }
 
+    public boolean hasItemModel() {
+        return itemModel != null;
+    }
+
     public boolean matches(
             ItemStack stack,
             boolean ignoreCmd,
@@ -185,6 +206,13 @@ public final class ItemSpec {
             MmoItemsHook hook
     ) {
         if (!valid() || stack == null || stack.getType().isAir()) {
+            return false;
+        }
+        if (mode == Mode.VANILLA && stack.getType() != material) {
+            return false;
+        }
+        ItemMeta meta = mode == Mode.VANILLA || itemModel != null ? stack.getItemMeta() : null;
+        if (itemModel != null && (meta == null || !itemModel.equals(meta.getItemModel()))) {
             return false;
         }
         if (mode == Mode.MMO || mode == Mode.MMO_ID) {
@@ -197,10 +225,6 @@ public final class ItemSpec {
             }
             return read[0].equalsIgnoreCase(type) && read[1].equalsIgnoreCase(id);
         }
-        if (stack.getType() != material) {
-            return false;
-        }
-        ItemMeta meta = stack.getItemMeta();
         if (!ignoreCmd) {
             int have = 0;
             if (meta != null && meta.hasCustomModelData()) {
@@ -234,7 +258,7 @@ public final class ItemSpec {
             boolean ignoreName,
             boolean ignoreLore
     ) {
-        if (other == null || !valid() || !other.valid() || mode != other.mode) {
+        if (other == null || !valid() || !other.valid() || mode != other.mode || !Objects.equals(itemModel, other.itemModel)) {
             return false;
         }
         if (mode == Mode.MMO_ID) {
@@ -338,12 +362,15 @@ public final class ItemSpec {
         if (created == null) {
             return null;
         }
-        if (mode != Mode.VANILLA) {
+        if (mode != Mode.VANILLA && itemModel == null) {
             return created;
         }
         ItemMeta meta = created.getItemMeta();
         if (meta == null) {
             return created;
+        }
+        if (itemModel != null) {
+            meta.setItemModel(itemModel);
         }
         if (customModelData != null) {
             meta.setCustomModelData(customModelData);
@@ -379,7 +406,7 @@ public final class ItemSpec {
     }
 
     private static ItemSpec invalid(String raw) {
-        return new ItemSpec(Mode.INVALID, raw == null ? "" : raw, null, null, null, 1, null, null, null, null);
+        return new ItemSpec(Mode.INVALID, raw == null ? "" : raw, null, null, null, 1, null, null, null, null, null);
     }
 
     private static Map<Enchantment, Integer> parseEnchants(String text) {

@@ -3,6 +3,8 @@ package dev.fluffyworld.command;
 import dev.fluffyworld.FluffyCrafting;
 import dev.fluffyworld.config.PluginFiles;
 import dev.fluffyworld.craft.CraftRecipe;
+import dev.fluffyworld.craft.RecipeStore;
+import dev.fluffyworld.item.ItemBuilder;
 import dev.fluffyworld.item.ItemSpec;
 import dev.fluffyworld.util.Tasks;
 import org.bukkit.Bukkit;
@@ -16,6 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.logging.Level;
@@ -23,6 +26,7 @@ import java.util.logging.Level;
 public final class CraftCommand implements TabExecutor {
 
     private static final String NAME = "[A-Za-z0-9_-]+";
+    private static final String CATEGORY_CREATE = "fluffycrafting.category.create";
 
     private final FluffyCrafting plugin;
 
@@ -47,6 +51,7 @@ public final class CraftCommand implements TabExecutor {
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "open" -> open(sender, args);
             case "create" -> create(sender, args);
+            case "category" -> category(sender, args);
             case "edit" -> edit(sender, args);
             case "delete" -> delete(sender, args);
             case "reload" -> reload(sender);
@@ -70,7 +75,7 @@ public final class CraftCommand implements TabExecutor {
             return;
         }
         String name = args[2];
-        if (name.toLowerCase(Locale.ROOT).endsWith(".yml")) {
+        if (mode.equals("category") && name.toLowerCase(Locale.ROOT).endsWith(".yml")) {
             name = name.substring(0, name.length() - 4);
         }
         Player opening = target;
@@ -137,8 +142,8 @@ public final class CraftCommand implements TabExecutor {
             plugin.files().messages().send(player, "no-permission");
             return;
         }
-        if (args.length < 2 || !args[1].matches(NAME)) {
-            plugin.files().messages().send(player, args.length < 2 ? "usage" : "invalid-name");
+        if (args.length < 2 || !RecipeStore.validCreatePath(args[1])) {
+            plugin.files().messages().send(player, args.length < 2 ? "usage" : "invalid-recipe-path");
             return;
         }
         String name = args[1];
@@ -176,6 +181,62 @@ public final class CraftCommand implements TabExecutor {
         });
     }
 
+    private void category(CommandSender sender, String[] args) {
+        if (!sender.hasPermission(CATEGORY_CREATE)) {
+            plugin.files().messages().send(sender, "no-permission");
+            return;
+        }
+        if (args.length < 4 || !args[1].equalsIgnoreCase("create")) {
+            plugin.files().messages().send(sender, "category-create-syntax");
+            return;
+        }
+        String displayName = categoryDisplayName(args);
+        if (displayName.isBlank()) {
+            plugin.files().messages().send(sender, "category-create-syntax");
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            plugin.files().messages().send(sender, "players-only");
+            return;
+        }
+        String id = args[2];
+        if (!id.matches(NAME)) {
+            plugin.files().messages().send(player, "invalid-name");
+            return;
+        }
+        Tasks.runPlayer(player, () -> {
+            ItemStack hand = player.getInventory().getItemInMainHand();
+            if (hand.getType().isAir() || hand.getAmount() <= 0) {
+                plugin.files().messages().send(player, "hold-item");
+                return;
+            }
+            var icon = ItemBuilder.describeIcon(hand, displayName);
+            Tasks.runAsync(() -> {
+                String message;
+                try {
+                    message = plugin.createCategory(id, icon) ? "category-created" : "category-exists";
+                } catch (IOException | RuntimeException exception) {
+                    plugin.getLogger().log(Level.WARNING, "สร้างหมวด " + id + " ไม่สำเร็จ", exception);
+                    message = "category-create-fail";
+                }
+                String outcome = message;
+                Tasks.runPlayer(player, () -> {
+                    if (player.isOnline()) {
+                        plugin.files().messages().send(player, outcome, "category", id);
+                    }
+                });
+            });
+        });
+    }
+
+    private static String categoryDisplayName(String[] args) {
+        String name = String.join(" ", Arrays.copyOfRange(args, 3, args.length)).strip();
+        if (name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")) {
+            return name.substring(1, name.length() - 1).strip();
+        }
+        return name;
+    }
+
     private void edit(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
             plugin.files().messages().send(sender, "players-only");
@@ -190,9 +251,6 @@ public final class CraftCommand implements TabExecutor {
             return;
         }
         String name = args[1];
-        if (name.toLowerCase(Locale.ROOT).endsWith(".yml")) {
-            name = name.substring(0, name.length() - 4);
-        }
         CraftRecipe recipe = plugin.recipes().get(name);
         if (recipe == null) {
             plugin.files().messages().send(player, "recipe-not-found", "recipe", name);
@@ -215,13 +273,6 @@ public final class CraftCommand implements TabExecutor {
             return;
         }
         String name = args[1];
-        if (name.toLowerCase(Locale.ROOT).endsWith(".yml")) {
-            name = name.substring(0, name.length() - 4);
-        }
-        if (!name.matches(NAME)) {
-            plugin.files().messages().send(sender, "invalid-name");
-            return;
-        }
         if (plugin.recipes().delete(name)) {
             plugin.files().messages().send(sender, "deleted", "name", name);
         } else {
@@ -241,13 +292,21 @@ public final class CraftCommand implements TabExecutor {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("open", "create", "edit", "delete", "reload"), args[0]);
+            List<String> commands = new ArrayList<>(List.of("open", "create", "edit", "delete", "reload"));
+            if (sender instanceof Player && sender.hasPermission(CATEGORY_CREATE)) {
+                commands.add("category");
+            }
+            return filter(commands, args[0]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("category")) {
+            return sender instanceof Player && sender.hasPermission(CATEGORY_CREATE)
+                    ? filter(List.of("create"), args[1]) : List.of();
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("open")) {
             return filter(List.of("category", "craft"), args[1]);
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("edit") || args[0].equalsIgnoreCase("delete"))) {
-            return filter(plugin.recipes().ids(), args[1]);
+            return filter(plugin.recipes().commandIds(), args[1].replace('\\', '/'));
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("create")) {
             return List.of();
@@ -256,7 +315,7 @@ public final class CraftCommand implements TabExecutor {
             return filter(categoryIds(), args[2]);
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("open") && args[1].equalsIgnoreCase("craft")) {
-            return filter(plugin.recipes().ids(), args[2]);
+            return filter(plugin.recipes().commandIds(), args[2].replace('\\', '/'));
         }
         if (args.length == 4 && args[0].equalsIgnoreCase("open")) {
             return filter(playerNames(), args[3]);

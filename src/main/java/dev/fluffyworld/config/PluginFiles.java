@@ -1,12 +1,14 @@
 package dev.fluffyworld.config;
 
 import dev.fluffyworld.FluffyCrafting;
+import dev.fluffyworld.craft.RecipeStore;
 import dev.fluffyworld.item.ItemBuilder;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,12 +48,20 @@ public final class PluginFiles {
         ensure(plugin, "menu/main.yml");
         ensure(plugin, "menu/catergory.yml");
         ensure(plugin, "menu/crafting.yml");
-        ensure(plugin, "craftings/example_craft.yml");
 
         File folder = plugin.getDataFolder();
-        Messages messages = Messages.load(new File(folder, "messages.yml"));
+        File craftings = new File(folder, "craftings");
+        try {
+            if (RecipeStore.isEmpty(craftings)) {
+                ensure(plugin, "craftings/example_craft.yml");
+            }
+        } catch (IOException exception) {
+            plugin.getLogger().warning("ตรวจโฟลเดอร์สูตรไม่สำเร็จ: " + exception.getMessage());
+        }
+
+        Messages messages = Messages.load(new File(folder, "messages.yml"), plugin.getLogger());
         MenuFrame mainMenu = MenuFrame.parse(YamlConfiguration.loadConfiguration(new File(folder, "menu/main.yml")));
-        List<CategoryIcon> categories = readCategories(new File(folder, "categories.yml"));
+        List<CategoryIcon> categories = readCategories(YamlConfiguration.loadConfiguration(new File(folder, "categories.yml")));
         LoadedMenus categoryMenus = readMenus(new File(folder, "menu/catergory.yml"));
         LoadedMenus craftMenus = readMenus(new File(folder, "menu/crafting.yml"));
         return new PluginFiles(
@@ -75,6 +85,19 @@ public final class PluginFiles {
 
     public List<CategoryIcon> categories() {
         return categories;
+    }
+
+    public PluginFiles createCategory(File file, String id, Map<String, Object> item) throws IOException {
+        YamlConfiguration yaml = file.exists() ? YamlFiles.read(file) : new YamlConfiguration();
+        for (String existing : yaml.getKeys(false)) {
+            if (existing.equalsIgnoreCase(id)) {
+                return null;
+            }
+        }
+        yaml.createSection(id + ".item", item);
+        List<CategoryIcon> updated = readCategories(yaml);
+        YamlFiles.replace(file, yaml);
+        return new PluginFiles(messages, mainMenu, updated, categoryMenus, craftMenus, categoryFallback, craftFallback);
     }
 
     public MenuFrame categoryMenu(String id) {
@@ -130,9 +153,8 @@ public final class PluginFiles {
         return null;
     }
 
-    private static List<CategoryIcon> readCategories(File file) {
+    private static List<CategoryIcon> readCategories(YamlConfiguration yaml) {
         List<CategoryIcon> icons = new ArrayList<>();
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         for (String id : yaml.getKeys(false)) {
             ConfigurationSection section = yaml.getConfigurationSection(id);
             if (section == null) {

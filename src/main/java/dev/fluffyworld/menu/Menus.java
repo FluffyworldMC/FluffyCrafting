@@ -6,6 +6,7 @@ import dev.fluffyworld.config.PluginFiles;
 import dev.fluffyworld.craft.CraftRecipe;
 import dev.fluffyworld.craft.Crafter;
 import dev.fluffyworld.craft.RecipeSettings;
+import dev.fluffyworld.craft.RecipeStore;
 import dev.fluffyworld.item.ItemSpec;
 import dev.fluffyworld.item.ItemTags;
 import dev.fluffyworld.util.Tasks;
@@ -19,6 +20,7 @@ import org.bukkit.event.inventory.DragType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -29,20 +31,36 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 public final class Menus {
 
+    private static final int CATEGORY_BUTTON = 1;
+    private static final int RESULT_SLOT = 4;
+    private static final int SAVE_BUTTON = 8;
+    private static final int FIRST_INGREDIENT = 9;
+    private static final int FIRST_SETTING = 45;
+    private static final int PICKER_PAGE_SIZE = 45;
+
     private final FluffyCrafting plugin;
+    private final Map<UUID, EditSession> pendingDialogs = new ConcurrentHashMap<>();
+    private CraftStudioDialog studio;
 
     public Menus(FluffyCrafting plugin) {
         this.plugin = plugin;
     }
 
+    public void enableStudio() {
+        studio = new CraftStudioDialog(plugin, this);
+    }
+
     public void openMain(Player player) {
+        if (studio != null && studio.openMain(player)) return;
         MenuFrame frame = plugin.files().mainMenu();
         MenuHolder holder = new MenuHolder(MenuHolder.Kind.MAIN);
-        Inventory inventory = inventory(holder, frame);
+        Inventory inventory = inventory(player, holder, frame);
         drawMain(inventory, holder, frame);
         player.openInventory(inventory);
     }
@@ -58,9 +76,10 @@ public final class Menus {
             plugin.files().messages().send(player, "menu-not-found", "category", resolved);
             return;
         }
+        if (studio != null && studio.openCategory(player, resolved)) return;
         MenuHolder holder = new MenuHolder(MenuHolder.Kind.CATEGORY);
         holder.categoryId(resolved);
-        Inventory inventory = inventory(holder, frame);
+        Inventory inventory = inventory(player, holder, frame);
         drawCategory(inventory, holder, frame, resolved);
         player.openInventory(inventory);
     }
@@ -79,10 +98,11 @@ public final class Menus {
             return;
         }
         int safeIndex = Math.floorMod(index, recipes.size());
+        if (studio != null && studio.openRecipe(player, recipes.get(safeIndex))) return;
         MenuHolder holder = new MenuHolder(MenuHolder.Kind.CRAFT);
         holder.categoryId(categoryId);
-        Inventory inventory = inventory(holder, frame);
-        drawCraft(inventory, holder, frame, recipes.get(safeIndex), safeIndex, false, player);
+        Inventory inventory = inventory(player, holder, frame);
+        drawCraft(inventory, holder, frame, recipes.get(safeIndex), safeIndex, player);
         player.openInventory(inventory);
     }
 
@@ -102,25 +122,62 @@ public final class Menus {
             plugin.sounds().play(player, "not-found");
             return;
         }
+        if (studio != null && studio.openRecipe(player, recipe)) return;
         MenuHolder holder = new MenuHolder(MenuHolder.Kind.CRAFT);
         holder.categoryId(recipe.category() == null ? "" : recipe.category());
-        Inventory inventory = inventory(holder, frame);
-        drawCraft(inventory, holder, frame, recipe, 0, false, player);
+        Inventory inventory = inventory(player, holder, frame);
+        drawCraft(inventory, holder, frame, recipe, 0, player);
         player.openInventory(inventory);
     }
 
     public void openEdit(Player player, CraftRecipe recipe) {
-        MenuFrame frame = plugin.files().craftMenu(recipe.category());
-        if (frame == null) {
-            plugin.files().messages().send(player, "menu-not-found", "category", recipe.category());
-            return;
-        }
+        pendingDialogs.remove(player.getUniqueId());
+        showEditor(player, new EditSession(recipe));
+    }
+
+    private void showEditor(Player player, EditSession session) {
         MenuHolder holder = new MenuHolder(MenuHolder.Kind.EDIT);
-        holder.categoryId(recipe.category());
-        holder.recipeId(recipe.id());
-        holder.settings(RecipeSettings.copy(recipe.settings()));
-        Inventory inventory = inventory(holder, frame);
-        drawCraft(inventory, holder, frame, recipe, 0, true, player);
+        holder.session(session);
+        Inventory inventory = Bukkit.createInventory(holder, 54,
+                Text.component("&eแก้ไขสูตร ").append(Component.text(session.original.id())));
+        holder.inventory(inventory);
+        holder.backSlot(0);
+        inventory.setItem(0, editorButton(Material.ARROW, "&fออกจากการแก้ไข", "&7ยกเลิกการแก้ไขที่ยังไม่ได้บันทึก"));
+        inventory.setItem(CATEGORY_BUTTON, editorButton(Material.BOOK, "&eเลือกหมวด",
+                "&7หมวดปัจจุบัน &f" + (session.category.isBlank() ? "ยังไม่เลือก" : session.category)));
+        for (RecipeEditorDialog dialog : RecipeEditorDialog.values()) {
+            if (dialog != RecipeEditorDialog.ACTIONS || player.hasPermission(RecipeEditorDialog.ACTION_PERMISSION)) {
+                inventory.setItem(dialog.slot, editorButton(dialog.icon, "&e" + dialog.title, "&7" + dialog.field));
+            }
+        }
+        holder.confirmSlots().add(SAVE_BUTTON);
+        paintSaveButton(inventory, false);
+
+        holder.resultSlot(RESULT_SLOT);
+        holder.editSlots().add(RESULT_SLOT);
+        ItemStack result = session.result.isBlank()
+                ? resultPlaceholder()
+                : ItemSpec.parse(session.result).display(plugin.mmoItems(), false);
+        inventory.setItem(RESULT_SLOT, result);
+
+        ItemStack placeholder = ItemTags.markPlaceholder(editorButton(Material.GRAY_STAINED_GLASS_PANE,
+                "&7ช่องวัตถุดิบ", "&7วางไอเทมที่ใช้คราฟต์"));
+        holder.ingredientPlaceholder(placeholder);
+        for (int slot = FIRST_INGREDIENT; slot < FIRST_SETTING; slot++) {
+            holder.editSlots().add(slot);
+            holder.ingredientSlots().add(slot);
+            int index = slot - FIRST_INGREDIENT;
+            ItemStack stack = index < session.requires.size()
+                    ? ItemSpec.parse(session.requires.get(index)).display(plugin.mmoItems(), false)
+                    : placeholder.clone();
+            inventory.setItem(slot, stack);
+        }
+
+        int slot = FIRST_SETTING;
+        for (String key : RecipeSettings.KEYS) {
+            holder.settingSlots().put(slot, key);
+            inventory.setItem(slot++, settingButton(key, session.settings.enabled(key)));
+        }
         player.openInventory(inventory);
     }
 
@@ -133,6 +190,9 @@ public final class Menus {
             return;
         }
         event.setCancelled(true);
+        if (holder.savePending()) {
+            return;
+        }
         int raw = event.getRawSlot();
         ClickType click = event.getClick();
         if (holder.kind() == MenuHolder.Kind.EDIT && raw >= top.getSize()) {
@@ -156,7 +216,7 @@ public final class Menus {
                     return;
                 }
                 later(player, () -> {
-                    if (stillOpen(player, top)) {
+                    if (stillOpen(player, top) && ItemTags.isTemplate(top.getItem(raw))) {
                         replaceTemplate(player, top, raw, click);
                     }
                 });
@@ -173,11 +233,17 @@ public final class Menus {
             return;
         }
         if (holder.kind() == MenuHolder.Kind.EDIT && raw == holder.resultSlot()) {
-            later(player, () -> {
-                if (stillOpen(player, top)) {
-                    editSlot(player, holder, top, raw, click);
-                }
-            });
+            if (activates(click)) {
+                later(player, () -> {
+                    if (stillOpen(player, top)) {
+                        if (click.isShiftClick()) {
+                            top.setItem(raw, resultPlaceholder());
+                        } else {
+                            placeHeldCopy(player, top, raw);
+                        }
+                    }
+                });
+            }
             return;
         }
         if (raw < 0 || raw >= top.getSize() || !activates(click)) {
@@ -185,32 +251,39 @@ public final class Menus {
         }
         int slot = event.getSlot();
         if (slot == holder.backSlot()) {
-            later(player, () -> back(player, holder));
+            later(player, () -> {
+                if (stillOpen(player, top)) {
+                    back(player, holder);
+                }
+            });
             return;
         }
         if (holder.kind() == MenuHolder.Kind.EDIT) {
-            if (slot == holder.categorySlot()) {
+            if (slot == CATEGORY_BUTTON) {
                 later(player, () -> {
-                    if (stillOpen(player, top)) {
+                    if (stillOpen(player, top) && !holder.savePending()) {
                         openCategoryPicker(player, holder, top);
                     }
                 });
                 return;
             }
+            for (RecipeEditorDialog dialog : RecipeEditorDialog.values()) {
+                if (slot == dialog.slot) {
+                    later(player, () -> {
+                        if (stillOpen(player, top) && !holder.savePending()) {
+                            openEditorDialog(player, holder, top, dialog);
+                        }
+                    });
+                    return;
+                }
+            }
             if (holder.settingSlots().containsKey(slot)) {
-                later(player, () -> {
-                    if (stillOpen(player, top)) {
-                        toggleSetting(holder, top, slot);
-                    }
-                });
+                toggleSetting(holder, top, slot);
                 return;
             }
             if (holder.confirmSlots().contains(slot)) {
-                later(player, () -> {
-                    if (stillOpen(player, top)) {
-                        save(player, holder, top);
-                    }
-                });
+                holder.requestSave();
+                later(player, () -> save(player, holder, top));
             }
             return;
         }
@@ -219,16 +292,12 @@ public final class Menus {
                 boolean next = holder.nextSlots().contains(slot);
                 later(player, () -> {
                     if (stillOpen(player, top)) {
-                        turnPage(player, holder, next);
+                        turnPicker(holder, next);
                     }
                 });
                 return;
             }
-            later(player, () -> {
-                if (stillOpen(player, top)) {
-                    pickCategory(player, holder, slot);
-                }
-            });
+            pickCategory(player, holder, slot);
             return;
         }
         if (holder.confirmSlots().contains(slot)) {
@@ -280,8 +349,10 @@ public final class Menus {
     }
 
     public void drag(InventoryDragEvent event) {
-        if (!(event.getView().getTopInventory().getHolder(false) instanceof MenuHolder holder)
-                || holder.kind() != MenuHolder.Kind.EDIT) {
+        if (!(event.getView().getTopInventory().getHolder(false) instanceof MenuHolder holder)) {
+            return;
+        }
+        if (holder.kind() != MenuHolder.Kind.EDIT || holder.savePending()) {
             event.setCancelled(true);
             return;
         }
@@ -307,7 +378,8 @@ public final class Menus {
         ItemStack cursor = event.getOldCursor() == null ? null : event.getOldCursor().clone();
         DragType type = event.getType();
         later(player, () -> {
-            if (stillOpen(player, inventory)) {
+            if (stillOpen(player, inventory) && player.getItemOnCursor().equals(cursor)) {
+                targets.removeIf(slot -> !empty(inventory.getItem(slot)) && !ItemTags.isPlaceholder(inventory.getItem(slot)));
                 spread(player, inventory, targets, cursor, type);
             }
         });
@@ -321,18 +393,19 @@ public final class Menus {
             return;
         }
         if (holder.kind() == MenuHolder.Kind.PICK) {
-            if (!holder.markReturned()) {
-                return;
-            }
-            EditSession session = holder.session();
-            if (session != null) {
-                later(player, () -> restoreEdit(player, session));
+            if (event.getReason() == InventoryCloseEvent.Reason.PLAYER && holder.markReturned()) {
+                later(player, () -> {
+                    if (editorCanReturn(player)) {
+                        showEditor(player, holder.session());
+                    }
+                });
             }
             return;
         }
         if (holder.kind() != MenuHolder.Kind.EDIT || !holder.markReturned()) {
             return;
         }
+        save(player, holder, event.getInventory());
         give(player, takePlayerItems(holder, event.getInventory()));
     }
 
@@ -343,6 +416,10 @@ public final class Menus {
             plugin.sounds().play(player, "not-found");
             return;
         }
+        craftRecipe(player, recipe);
+    }
+
+    void craftRecipe(Player player, CraftRecipe recipe) {
         Crafter.Result result = plugin.crafter().craft(player, recipe);
         String key = switch (result) {
             case SUCCESS -> "craft-success";
@@ -365,7 +442,7 @@ public final class Menus {
     }
 
     private void turnPage(Player player, MenuHolder holder, boolean next) {
-        if (holder.kind() == MenuHolder.Kind.MAIN || holder.kind() == MenuHolder.Kind.PICK) {
+        if (holder.kind() == MenuHolder.Kind.MAIN) {
             turnMain(player, holder, next);
             return;
         }
@@ -383,11 +460,17 @@ public final class Menus {
         }
         int index = holder.recipeIndex() + (next ? 1 : -1);
         index = Math.floorMod(index, recipes.size());
-        drawCraft(holder.getInventory(), holder, frame, recipes.get(index), index, false, player);
+        drawCraft(holder.getInventory(), holder, frame, recipes.get(index), index, player);
         player.updateInventory();
     }
 
     private void back(Player player, MenuHolder holder) {
+        if (holder.kind() == MenuHolder.Kind.PICK) {
+            if (holder.markReturned()) {
+                showEditor(player, holder.session());
+            }
+            return;
+        }
         if (holder.kind() == MenuHolder.Kind.EDIT) {
             player.closeInventory();
             return;
@@ -412,17 +495,67 @@ public final class Menus {
     }
 
     private void save(Player player, MenuHolder holder, Inventory inventory) {
+        if (!holder.beginSave()) {
+            return;
+        }
+        EditSession session = holder.session();
         ItemStack result = inventory.getItem(holder.resultSlot());
-        if (empty(result)) {
+        if (empty(result) || ItemTags.isPlaceholder(result)) {
+            holder.finishSave();
             plugin.files().messages().send(player, "edit-need-result");
             return;
         }
-        CraftRecipe recipe = plugin.recipes().get(holder.recipeId());
-        if (recipe == null) {
-            plugin.files().messages().send(player, "recipe-not-found", "recipe", holder.recipeId());
+        if (!player.hasPermission("fluffycrafting.edit")
+                || (!session.actions.equals(session.original.actions())
+                        && !player.hasPermission(RecipeEditorDialog.ACTION_PERMISSION))) {
+            holder.finishSave();
+            plugin.files().messages().send(player, "no-permission");
             return;
         }
-        String resultLine = ItemSpec.write(result, plugin.mmoItems());
+        RecipeStore.Update update = readEditorItems(holder, inventory);
+        paintSaveButton(inventory, true);
+        Tasks.runAsync(() -> {
+            try {
+                CraftRecipe saved = plugin.recipes().update(session.original, update);
+                later(player, () -> {
+                    holder.finishSave();
+                    if (stillOpen(player, inventory)) {
+                        player.closeInventory();
+                    }
+                    String shown = saved.category().isBlank() ? "ยังไม่เลือก" : saved.category();
+                    plugin.files().messages().send(player, "edit-saved", "name", saved.id(), "category", shown);
+                });
+            } catch (IOException | RuntimeException exception) {
+                plugin.getLogger().log(Level.WARNING, "บันทึกสูตร " + session.original.id() + " ไม่สำเร็จ", exception);
+                later(player, () -> {
+                    holder.finishSave();
+                    if (stillOpen(player, inventory)) {
+                        paintSaveButton(inventory, false);
+                    }
+                    plugin.files().messages().send(player, "edit-fail");
+                });
+            }
+        });
+    }
+
+    private static void paintSaveButton(Inventory inventory, boolean saving) {
+        inventory.setItem(SAVE_BUTTON, saving
+                ? editorButton(Material.CLOCK, "&eกำลังบันทึกสูตร")
+                : editorButton(Material.GREEN_WOOL, "&aบันทึกสูตร", "&7เขียนการแก้ไขทั้งหมดลงไฟล์ YML"));
+    }
+
+    private EditSession collectEditorItems(MenuHolder holder, Inventory inventory) {
+        RecipeStore.Update draft = readEditorItems(holder, inventory);
+        EditSession session = holder.session();
+        session.result = draft.result();
+        session.requires = draft.requires();
+        return session;
+    }
+
+    private RecipeStore.Update readEditorItems(MenuHolder holder, Inventory inventory) {
+        EditSession session = holder.session();
+        ItemStack result = inventory.getItem(holder.resultSlot());
+        String resultSpec = empty(result) || ItemTags.isPlaceholder(result) ? "" : ItemSpec.write(result, plugin.mmoItems());
         List<String> requires = new ArrayList<>();
         for (int slot : holder.ingredientSlots()) {
             ItemStack ingredient = inventory.getItem(slot);
@@ -430,89 +563,64 @@ public final class Menus {
                 requires.add(ItemSpec.write(ingredient, plugin.mmoItems()));
             }
         }
-        List<ItemStack> returning = takePlayerItems(holder, inventory);
+        int visible = Math.min(holder.ingredientSlots().size(), session.requires.size());
+        requires.addAll(session.requires.subList(visible, session.requires.size()));
+        return session.snapshot(resultSpec, List.copyOf(requires));
+    }
+
+    private static boolean releaseEditorItems(Player player, MenuHolder holder, Inventory inventory) {
         if (!holder.markReturned()) {
-            return;
+            return false;
         }
-        give(player, returning);
-        player.closeInventory();
-        String category = holder.categoryId() == null ? "" : holder.categoryId();
-        String shown = category.isBlank() ? "ยังไม่เลือก" : category;
-        List<String> settingLines = holder.settings().lines();
-        Tasks.runAsync(() -> {
-            try {
-                plugin.recipes().updateItems(recipe.file(), resultLine, requires, category, settingLines);
-                Tasks.runPlayer(player, () -> {
-                    if (player.isOnline()) {
-                        plugin.files().messages().send(player, "edit-saved", "name", recipe.id(), "category", shown);
-                    }
-                });
-            } catch (IOException exception) {
-                plugin.getLogger().log(Level.WARNING, "บันทึกสูตร " + recipe.id() + " ไม่สำเร็จ", exception);
-                Tasks.runPlayer(player, () -> {
-                    if (player.isOnline()) {
-                        plugin.files().messages().send(player, "edit-fail");
-                    }
-                });
-            }
-        });
+        give(player, takePlayerItems(holder, inventory));
+        return true;
     }
 
     private void drawCraft(Inventory inventory, MenuHolder holder, MenuFrame frame, CraftRecipe recipe, int index,
-            boolean edit, Player player) {
+            Player player) {
         inventory.clear();
         holder.clearButtons();
         holder.recipeIndex(index);
         holder.recipeId(recipe.id());
-        paintChrome(inventory, holder, frame, edit, recipe);
+        paintChrome(inventory, holder, frame, recipe);
         int resultSlot = frame.resultSlot();
         holder.resultSlot(resultSlot);
         if (resultSlot >= 0) {
             inventory.setItem(resultSlot, ItemSpec.parse(recipe.result()).display(plugin.mmoItems(), false));
         }
         List<Integer> ingredientSlots = frame.ingredientSlots();
-        List<String> lines = recipe.requires();
-        ItemSpec[] specs = new ItemSpec[lines.size()];
-        for (int i = 0; i < lines.size(); i++) {
-            specs[i] = ItemSpec.parse(lines.get(i));
-        }
-        int[] required = new int[specs.length];
-        int[] have = new int[specs.length];
-        if (!edit) {
-            share(player, recipe, specs, required, have);
-        }
+        int limit = ingredientSlots.size() - (ingredientSlots.contains(resultSlot) ? 1 : 0);
+        List<ItemStack> ingredients = ingredientPreviews(player, recipe, 0, limit);
         int placed = 0;
         for (int slot : ingredientSlots) {
             if (slot == resultSlot) {
                 continue;
             }
             holder.ingredientSlots().add(slot);
-            if (edit) {
-                holder.editSlots().add(slot);
-            }
-            if (placed < specs.length) {
-                ItemStack shown = specs[placed].display(plugin.mmoItems(), recipe.hideFlags() && !edit);
-                if (!edit) {
-                    shown = withAmount(shown, required[placed], have[placed]);
-                }
-                inventory.setItem(slot, shown);
+            if (placed < ingredients.size()) {
+                inventory.setItem(slot, ingredients.get(placed));
                 placed++;
             } else {
                 ItemStack decor = frame.ingredientItem();
                 if (decor != null) {
-                    inventory.setItem(slot, edit ? ItemTags.markPlaceholder(decor) : decor);
+                    inventory.setItem(slot, decor);
                 }
             }
         }
-        ItemStack decor = frame.ingredientItem();
-        holder.ingredientPlaceholder(decor == null ? null : ItemTags.markPlaceholder(decor));
-        if (edit && resultSlot >= 0) {
-            holder.editSlots().add(resultSlot);
+    }
+
+    List<ItemStack> ingredientPreviews(Player player, CraftRecipe recipe, int start, int limit) {
+        if (limit <= 0 || start >= recipe.requires().size()) return List.of();
+        ItemSpec[] specs = recipe.requires().stream().map(ItemSpec::parse).toArray(ItemSpec[]::new);
+        int[] required = new int[specs.length];
+        int[] have = new int[specs.length];
+        share(player, recipe, specs, required, have);
+        List<ItemStack> result = new ArrayList<>();
+        for (int i = start; i < Math.min(start + limit, specs.length); i++) {
+            ItemStack shown = specs[i].display(plugin.mmoItems(), recipe.hideFlags());
+            result.add(withAmount(shown, required[i], have[i]));
         }
-        if (edit) {
-            placeCategoryButton(inventory, holder, frame);
-            placeSettingButtons(inventory, holder, frame);
-        }
+        return result;
     }
 
     private void share(Player player, CraftRecipe recipe, ItemSpec[] specs, int[] required, int[] have) {
@@ -577,8 +685,7 @@ public final class Menus {
         return total;
     }
 
-    private void paintChrome(Inventory inventory, MenuHolder holder, MenuFrame frame, boolean edit,
-            CraftRecipe recipe) {
+    private void paintChrome(Inventory inventory, MenuHolder holder, MenuFrame frame, CraftRecipe recipe) {
         ItemStack fill = frame.fillItem();
         if (fill != null) {
             for (int slot : frame.fillSlots()) {
@@ -588,19 +695,15 @@ public final class Menus {
         if (frame.backSlot() >= 0 && frame.backItem() != null) {
             inventory.setItem(frame.backSlot(), frame.backItem());
             holder.backSlot(frame.backSlot());
-            if (!edit) {
-                holder.backActions(frame.backActions());
-            }
+            holder.backActions(frame.backActions());
         }
         ItemStack confirm = frame.confirmItem();
         if (recipe != null) {
             confirm = Text.expandRecipeLore(confirm, recipe.requires(), recipe.conditions());
         }
         placeButton(inventory, holder.confirmSlots(), frame.confirmSlots(), confirm);
-        if (!edit) {
-            placeButton(inventory, holder.nextSlots(), frame.nextSlots(), frame.nextItem());
-            placeButton(inventory, holder.previousSlots(), frame.previousSlots(), frame.previousItem());
-        }
+        placeButton(inventory, holder.nextSlots(), frame.nextSlots(), frame.nextItem());
+        placeButton(inventory, holder.previousSlots(), frame.previousSlots(), frame.previousItem());
     }
 
     private void placeButton(Inventory inventory, Set<Integer> target, List<Integer> slots, ItemStack item) {
@@ -614,12 +717,12 @@ public final class Menus {
     }
 
     private void drawMain(Inventory inventory, MenuHolder holder, MenuFrame frame) {
-        paintChrome(inventory, holder, frame, false, null);
+        paintChrome(inventory, holder, frame, null);
         hidePager(inventory, holder, frame, placeCategories(inventory, holder, frame));
     }
 
     private void drawCategory(Inventory inventory, MenuHolder holder, MenuFrame frame, String categoryId) {
-        paintChrome(inventory, holder, frame, false, null);
+        paintChrome(inventory, holder, frame, null);
         hidePager(inventory, holder, frame, placePreviews(inventory, holder, frame, categoryId));
     }
 
@@ -749,61 +852,29 @@ public final class Menus {
         holder.previousSlots().clear();
     }
 
-    private void placeCategoryButton(Inventory inventory, MenuHolder holder, MenuFrame frame) {
-        int slot = frame.categorySlot();
-        ItemStack item = frame.categoryItem();
-        if (slot < 0) {
-            slot = 4;
-        }
-        if (slot < 0 || slot >= inventory.getSize() || blocked(frame, slot)) {
-            return;
-        }
-        if (item == null) {
-            item = new ItemStack(Material.BOOK);
-            ItemMeta meta = item.getItemMeta();
-            if (meta != null) {
-                meta.setCustomModelData(0);
-                meta.displayName(Text.component("&eหมวด"));
-                item.setItemMeta(meta);
-            }
-        }
-        holder.categorySlot(slot);
-        inventory.setItem(slot, categoryButton(item, holder.categoryId()));
-    }
-
-    private static boolean blocked(MenuFrame frame, int slot) {
-        if (slot == frame.resultSlot() || slot == frame.backSlot()) {
-            return true;
-        }
-        return frame.ingredientSlots().contains(slot)
-                || frame.confirmSlots().contains(slot)
-                || frame.nextSlots().contains(slot)
-                || frame.previousSlots().contains(slot);
-    }
-
-    private void placeSettingButtons(Inventory inventory, MenuHolder holder, MenuFrame frame) {
-        int slot = 45;
-        for (String key : RecipeSettings.KEYS) {
-            while (slot <= 51
-                    && (slot >= inventory.getSize() || blocked(frame, slot) || slot == holder.categorySlot())) {
-                slot++;
-            }
-            if (slot > 51 || slot >= inventory.getSize()) {
-                break;
-            }
-            holder.settingSlots().put(slot, key);
-            inventory.setItem(slot, settingButton(key, holder.settings().enabled(key)));
-            slot++;
-        }
-    }
-
     private void toggleSetting(MenuHolder holder, Inventory inventory, int slot) {
         String key = holder.settingSlots().get(slot);
-        if (key == null) {
-            return;
+        RecipeSettings settings = holder.session().settings;
+        settings.toggle(key);
+        inventory.setItem(slot, settingButton(key, settings.enabled(key)));
+    }
+
+    private static ItemStack editorButton(Material material, String name, String... lines) {
+        ItemStack stack = new ItemStack(material);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(Text.component(name));
+        List<Component> lore = new ArrayList<>();
+        for (String line : lines) {
+            lore.add(Text.component(line));
         }
-        holder.settings().toggle(key);
-        inventory.setItem(slot, settingButton(key, holder.settings().enabled(key)));
+        meta.lore(lore);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    private static ItemStack resultPlaceholder() {
+        return ItemTags.markPlaceholder(editorButton(Material.BARRIER,
+                "&7ไอเทมผลลัพธ์", "&7ถือไอเทมในมือหลักแล้วคลิก"));
     }
 
     private ItemStack settingButton(String key, boolean enabled) {
@@ -848,90 +919,110 @@ public final class Menus {
         return enabled ? "ไม่สนค่านี้บนวัตถุดิบ" : "ของในกระเป๋าต้องตรงกับวัตถุดิบ";
     }
 
-    private ItemStack categoryButton(ItemStack base, String category) {
-        ItemStack stack = base.clone();
-        ItemMeta meta = stack.getItemMeta();
-        if (meta == null) {
-            return stack;
-        }
-        String shown = category == null || category.isBlank() ? "ยังไม่เลือก" : category;
-        meta.lore(List.of(
-                Text.component("&7ตอนนี้: &f" + shown),
-                Text.component("&7คลิกเพื่อเลือกหมวด")));
-        stack.setItemMeta(meta);
-        return stack;
-    }
-
     private void openCategoryPicker(Player player, MenuHolder edit, Inventory inventory) {
         if (plugin.files().categories().isEmpty()) {
             plugin.files().messages().send(player, "no-category");
             return;
         }
-        EditSession session = EditSession.capture(edit, inventory);
-        if (!edit.markReturned()) {
+        EditSession session = collectEditorItems(edit, inventory);
+        if (!releaseEditorItems(player, edit, inventory)) {
             return;
         }
-        MenuFrame frame = plugin.files().mainMenu();
         MenuHolder holder = new MenuHolder(MenuHolder.Kind.PICK);
         holder.session(session);
-        Inventory picker = Bukkit.createInventory(holder, frame.size(), Text.component("&eเลือกหมวด"));
+        Inventory picker = Bukkit.createInventory(holder, 54, Text.component("&eเลือกหมวด"));
         holder.inventory(picker);
-        drawMain(picker, holder, frame);
+        drawCategoryPicker(holder);
         player.openInventory(picker);
     }
 
+    private void drawCategoryPicker(MenuHolder holder) {
+        Inventory inventory = holder.getInventory();
+        inventory.clear();
+        holder.clearButtons();
+        List<PluginFiles.CategoryIcon> categories = plugin.files().categories();
+        int pageCount = pages(categories.size(), PICKER_PAGE_SIZE);
+        int page = Math.floorMod(holder.recipeIndex(), pageCount);
+        holder.recipeIndex(page);
+        int start = page * PICKER_PAGE_SIZE;
+        for (int index = start; index < categories.size() && index - start < PICKER_PAGE_SIZE; index++) {
+            PluginFiles.CategoryIcon icon = categories.get(index);
+            int slot = index - start;
+            inventory.setItem(slot, icon.item());
+            holder.categorySlots().put(slot, icon.id());
+        }
+        holder.backSlot(45);
+        inventory.setItem(45, editorButton(Material.ARROW, "&fกลับไปแก้สูตร"));
+        if (pageCount > 1) {
+            placeButton(inventory, holder.previousSlots(), List.of(48), editorButton(Material.ARROW, "&eหน้าก่อน"));
+            placeButton(inventory, holder.nextSlots(), List.of(50), editorButton(Material.ARROW, "&eหน้าถัดไป"));
+        }
+    }
+
+    private void turnPicker(MenuHolder holder, boolean next) {
+        holder.recipeIndex(holder.recipeIndex() + (next ? 1 : -1));
+        drawCategoryPicker(holder);
+    }
+
     private void pickCategory(Player player, MenuHolder holder, int slot) {
-        EditSession session = holder.session();
         String category = holder.categorySlots().get(slot);
-        if (session == null || category == null || !holder.markReturned()) {
+        if (category == null) {
             return;
         }
-        session.categoryId(category);
+        EditSession session = holder.session();
+        session.category = category;
         plugin.files().messages().send(player, "edit-category", "category", category);
-        restoreEdit(player, session);
+        later(player, () -> {
+            if (stillOpen(player, holder.getInventory()) && holder.markReturned()) {
+                showEditor(player, session);
+            }
+        });
     }
 
-    private void restoreEdit(Player player, EditSession session) {
-        CraftRecipe recipe = plugin.recipes().get(session.recipeId());
-        if (recipe == null) {
-            give(player, sessionItems(session));
-            plugin.files().messages().send(player, "recipe-not-found", "recipe", session.recipeId());
-            return;
-        }
-        MenuFrame frame = plugin.files().craftMenu(recipe.category());
-        if (frame == null) {
-            give(player, sessionItems(session));
-            plugin.files().messages().send(player, "menu-not-found", "category", recipe.category());
-            return;
-        }
-        MenuHolder holder = new MenuHolder(MenuHolder.Kind.EDIT);
-        holder.categoryId(session.categoryId());
-        holder.recipeId(session.recipeId());
-        holder.settings(session.settings());
-        Inventory inventory = inventory(holder, frame);
-        drawCraft(inventory, holder, frame, recipe, 0, true, player);
-        for (Map.Entry<Integer, ItemStack> entry : session.items().entrySet()) {
-            if (holder.editSlots().contains(entry.getKey())) {
-                inventory.setItem(entry.getKey(), entry.getValue() == null ? null : entry.getValue().clone());
-            }
-        }
-        if (holder.categorySlot() >= 0) {
-            ItemStack button = inventory.getItem(holder.categorySlot());
-            if (button != null) {
-                inventory.setItem(holder.categorySlot(), categoryButton(button, holder.categoryId()));
-            }
-        }
-        player.openInventory(inventory);
+    private static boolean editorCanReturn(Player player) {
+        InventoryType type = player.getOpenInventory().getTopInventory().getType();
+        return type == InventoryType.CRAFTING || type == InventoryType.CREATIVE;
     }
 
-    private static List<ItemStack> sessionItems(EditSession session) {
-        List<ItemStack> items = new ArrayList<>();
-        for (ItemStack stack : session.items().values()) {
-            if (stack != null && !stack.getType().isAir() && !ItemTags.isTemplate(stack)) {
-                items.add(stack.clone());
-            }
+    private void openEditorDialog(Player player, MenuHolder holder, Inventory inventory, RecipeEditorDialog dialog) {
+        if (!player.hasPermission("fluffycrafting.edit")
+                || (dialog == RecipeEditorDialog.ACTIONS && !player.hasPermission(RecipeEditorDialog.ACTION_PERMISSION))) {
+            plugin.files().messages().send(player, "no-permission");
+            return;
         }
-        return items;
+        EditSession session = collectEditorItems(holder, inventory);
+        UUID playerId = player.getUniqueId();
+        var form = dialog.create(player, session, response -> later(player, () -> {
+            if (!pendingDialogs.remove(playerId, session) || !editorCanReturn(player)) {
+                return;
+            }
+            if (!player.hasPermission("fluffycrafting.edit")) {
+                plugin.files().messages().send(player, "no-permission");
+                return;
+            }
+            if (response != null) {
+                if (dialog == RecipeEditorDialog.ACTIONS && !player.hasPermission(RecipeEditorDialog.ACTION_PERMISSION)) {
+                    plugin.files().messages().send(player, "no-permission");
+                } else {
+                    String error = dialog.apply(session, response);
+                    if (error != null) {
+                        plugin.files().messages().send(player, "edit-invalid-input", "error", error);
+                    } else {
+                        plugin.files().messages().send(player, "edit-draft-updated");
+                    }
+                }
+            }
+            showEditor(player, session);
+        }));
+        if (releaseEditorItems(player, holder, inventory)) {
+            player.closeInventory();
+            pendingDialogs.put(playerId, session);
+            player.showDialog(form);
+        }
+    }
+
+    void forgetEditor(Player player) {
+        pendingDialogs.remove(player.getUniqueId());
     }
 
     private void placeHeldCopy(Player player, Inventory inventory, int slot) {
@@ -1026,98 +1117,6 @@ public final class Menus {
         player.setItemOnCursor(remain);
     }
 
-    private void editSlot(Player player, MenuHolder holder, Inventory inventory, int slot, ClickType click) {
-        if (slot == holder.resultSlot()) {
-            if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
-                ItemStack current = inventory.getItem(slot);
-                if (!empty(current) && !ItemTags.isTemplate(current)) {
-                    give(player, List.of(current.clone()));
-                }
-                inventory.setItem(slot, null);
-                return;
-            }
-            placeHeldCopy(player, inventory, slot);
-            return;
-        }
-        ItemStack current = inventory.getItem(slot);
-        ItemStack cursor = player.getItemOnCursor();
-        if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
-            if (ItemTags.isTemplate(current) || empty(current)) {
-                inventory.setItem(slot, null);
-                return;
-            }
-            give(player, List.of(current.clone()));
-            inventory.setItem(slot, null);
-            return;
-        }
-        if (click == ClickType.RIGHT && !empty(cursor)) {
-            placeOne(player, inventory, slot, current, cursor);
-            return;
-        }
-        if (click == ClickType.RIGHT) {
-            takeHalf(player, inventory, slot, current);
-            return;
-        }
-        if (click != ClickType.LEFT) {
-            return;
-        }
-        if (ItemTags.isTemplate(current) || empty(current)) {
-            inventory.setItem(slot, empty(cursor) ? null : cursor.clone());
-            player.setItemOnCursor(null);
-            return;
-        }
-        inventory.setItem(slot, empty(cursor) ? null : cursor.clone());
-        player.setItemOnCursor(current.clone());
-    }
-
-    private void placeOne(Player player, Inventory inventory, int slot, ItemStack current, ItemStack cursor) {
-        ItemStack placed;
-        if (ItemTags.isTemplate(current) || empty(current) || !current.isSimilar(cursor)) {
-            if (!ItemTags.isTemplate(current) && !empty(current) && !current.isSimilar(cursor)) {
-                inventory.setItem(slot, cursor.clone());
-                player.setItemOnCursor(current.clone());
-                return;
-            }
-            placed = cursor.clone();
-            placed.setAmount(1);
-        } else if (current.getAmount() >= current.getMaxStackSize()) {
-            return;
-        } else {
-            placed = current.clone();
-            placed.setAmount(current.getAmount() + 1);
-        }
-        inventory.setItem(slot, placed);
-        if (cursor.getAmount() <= 1) {
-            player.setItemOnCursor(null);
-        } else {
-            ItemStack left = cursor.clone();
-            left.setAmount(cursor.getAmount() - 1);
-            player.setItemOnCursor(left);
-        }
-    }
-
-    private void takeHalf(Player player, Inventory inventory, int slot, ItemStack current) {
-        if (ItemTags.isTemplate(current)) {
-            inventory.setItem(slot, null);
-            return;
-        }
-        if (empty(current) || !empty(player.getItemOnCursor())) {
-            return;
-        }
-        int taken = (current.getAmount() + 1) / 2;
-        ItemStack cursor = current.clone();
-        cursor.setAmount(taken);
-        player.setItemOnCursor(cursor);
-        int stay = current.getAmount() - taken;
-        if (stay <= 0) {
-            inventory.setItem(slot, null);
-        } else {
-            ItemStack left = current.clone();
-            left.setAmount(stay);
-            inventory.setItem(slot, left);
-        }
-    }
-
     private void shiftIntoEdit(Player player, MenuHolder holder, Inventory top, int bottomSlot) {
         ItemStack moving = player.getInventory().getItem(bottomSlot);
         if (empty(moving)) {
@@ -1194,12 +1193,13 @@ public final class Menus {
         }
     }
 
-    private static Inventory inventory(MenuHolder holder, MenuFrame frame) {
+    private Inventory inventory(Player player, MenuHolder holder, MenuFrame frame) {
         String title = frame.title();
         if (holder.categoryId() != null && !holder.categoryId().isEmpty()) {
             title = title.replace("{category}", holder.categoryId());
         }
-        Inventory inventory = Bukkit.createInventory(holder, frame.size(), Text.component(title));
+        String resolvedTitle = plugin.placeholders().apply(player, title);
+        Inventory inventory = Bukkit.createInventory(holder, frame.size(), Text.component(resolvedTitle));
         holder.inventory(inventory);
         return inventory;
     }

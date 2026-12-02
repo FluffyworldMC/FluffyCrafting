@@ -14,6 +14,7 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <dialogEngineJar>${project.basedir}/../dialog-engine/build/libs/dialog-engine-0.8.3.jar</dialogEngineJar>
     </properties>
 
     <build>
@@ -76,6 +77,13 @@
     </repositories>
 
     <dependencies>
+        <dependency>
+            <groupId>ai.resourcepack</groupId>
+            <artifactId>dialog-engine</artifactId>
+            <version>0.8.3</version>
+            <scope>system</scope>
+            <systemPath>${dialogEngineJar}</systemPath>
+        </dependency>
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>

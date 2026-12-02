@@ -40,8 +40,7 @@ public final class CraftRecipe {
         this.settings = settings;
     }
 
-    public static CraftRecipe load(File file) {
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+    static CraftRecipe load(File file, YamlConfiguration yaml) {
         String name = file.getName();
         String id = name.endsWith(".yml") ? name.substring(0, name.length() - 4) : name;
         RecipeSettings settings = yaml.isConfigurationSection("settings")

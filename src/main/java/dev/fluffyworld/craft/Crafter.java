@@ -6,6 +6,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,7 @@ public final class Crafter {
             }
             needs.add(spec);
         }
+        needs.sort(Comparator.comparing(ItemSpec::hasItemModel).reversed());
         ItemStack[] storage = player.getInventory().getStorageContents();
         int[] remaining = new int[storage.length];
         for (int slot = 0; slot < storage.length; slot++) {
