@@ -55,8 +55,8 @@ final class CraftStudioDialog implements Listener {
         this.menus = menus;
         dialogs = DialogEngine.api();
         for (int i = 0; i < CARDS; i++) registerSlot("fc_entry_" + i, i);
-        for (int i = 0; i < INGREDIENTS; i++) registerSlot("fc_ingredient_" + i, CARDS + i);
-        registerSlot("fc_result", RESULT);
+        for (int i = 0; i < INGREDIENTS; i++) registerSlot("fluffycrafting_ingredient_" + i, CARDS + i);
+        registerSlot("fluffycrafting_result", RESULT);
         dialogs.registerAction(plugin, "fluffycrafting:craft", this::click);
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }

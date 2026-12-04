@@ -18,6 +18,7 @@
     </properties>
 
     <build>
+        <finalName>FluffyCrafting</finalName>
         <defaultGoal>clean package</defaultGoal>
         <plugins>
             <plugin>
