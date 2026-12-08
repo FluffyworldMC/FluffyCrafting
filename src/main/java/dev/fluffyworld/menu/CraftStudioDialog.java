@@ -43,6 +43,7 @@ final class CraftStudioDialog implements Listener {
     private static final int RESULT = CARDS + INGREDIENTS;
     private static final String CATEGORY = "fc_category";
     private static final String RECIPE = "fc_recipe";
+    private static final String VIEW = "fc_view";
     private static final String INGREDIENT_PAGE = "fc_ingredient_page";
 
     private final FluffyCrafting plugin;
@@ -55,7 +56,7 @@ final class CraftStudioDialog implements Listener {
         this.menus = menus;
         dialogs = DialogEngine.api();
         for (int i = 0; i < CARDS; i++) registerSlot("fc_entry_" + i, i);
-        for (int i = 0; i < INGREDIENTS; i++) registerSlot("fluffycrafting_ingredient_" + i, CARDS + i);
+        for (int i = 0; i < INGREDIENTS; i++) registerSlot("fluffycrafting_ing_" + i, CARDS + i);
         registerSlot("fluffycrafting_result", RESULT);
         dialogs.registerAction(plugin, "fluffycrafting:craft", this::click);
         Bukkit.getPluginManager().registerEvents(this, plugin);
@@ -80,7 +81,9 @@ final class CraftStudioDialog implements Listener {
         if (player.getOpenInventory().getTopInventory().getType() != InventoryType.CRAFTING) {
             player.closeInventory();
         }
-        return page == Page.MAIN ? dialogs.open(player, ID, values) : dialogs.openPage(player, ID, page.id, values);
+        Map<String, String> opening = new java.util.HashMap<>(values);
+        opening.put(VIEW, page.name());
+        return page == Page.MAIN ? dialogs.open(player, ID, opening) : dialogs.openPage(player, ID, page.id, opening);
     }
 
     private boolean available(Player player) {
@@ -98,8 +101,8 @@ final class CraftStudioDialog implements Listener {
 
         Map<String, String> values = event.values();
         Inventory[] shown = new Inventory[RESULT + 1];
-        Page page = Page.from(event.getPageId());
-        values.put("fc_view", page.name());
+        Page page = Page.from(event.getPageId(), values.get(VIEW));
+        values.put(VIEW, page.name());
         CraftRecipe recipe = page == Page.CRAFTING ? selectedRecipe(values.get(CATEGORY), values.get(RECIPE)) : null;
 
         switch (page) {
@@ -196,7 +199,7 @@ final class CraftStudioDialog implements Listener {
     private void click(ClickContext context, String action) {
         Player player = context.viewer();
         if (!ID.equals(context.dialogId()) || !available(player)) return;
-        Page page = Page.valueOf(context.get("fc_view"));
+        Page page = Page.from(null, context.get(VIEW));
         String category = context.get(CATEGORY);
         String[] args = action.split(" ", 2);
         switch (args[0]) {
@@ -207,10 +210,10 @@ final class CraftStudioDialog implements Listener {
                 if (page == Page.MAIN && plugin.files().resolveCategory(id) != null) {
                     context.set(CATEGORY, id);
                     context.set(Page.CATEGORY.pageKey, "1");
-                    context.page(Page.CATEGORY.id);
+                    openPage(context, Page.CATEGORY);
                 } else if (page == Page.CATEGORY && selectedRecipe(category, id) != null) {
                     selectRecipe(context, id);
-                    context.page(Page.CRAFTING.id);
+                    openPage(context, Page.CRAFTING);
                 } else {
                     context.refresh();
                 }
@@ -261,9 +264,9 @@ final class CraftStudioDialog implements Listener {
             Player player = context.viewer();
             Actions.run(player, frame.backActions(), plugin.placeholders());
         } else if (page == Page.CRAFTING && category != null && !category.isBlank()) {
-            context.page(Page.CATEGORY.id);
+            openPage(context, Page.CATEGORY);
         } else if (page != Page.MAIN) {
-            context.page(Page.MAIN.id);
+            openPage(context, Page.MAIN);
         } else {
             context.close();
         }
@@ -329,6 +332,12 @@ final class CraftStudioDialog implements Listener {
         return dialogs.escape(length <= limit ? line : line.substring(0, line.offsetByCodePoints(0, limit - 1)) + "…");
     }
 
+    private static void openPage(ClickContext context, Page page) {
+        String previous = context.get(VIEW);
+        context.set(VIEW, page.name());
+        if (!context.page(page.id)) context.set(VIEW, previous);
+    }
+
     private static void selectRecipe(ClickContext context, String id) {
         context.set(RECIPE, id);
         context.set(INGREDIENT_PAGE, "1");
@@ -376,7 +385,7 @@ final class CraftStudioDialog implements Listener {
     }
 
     private void registerSlot(String name, int index) {
-        dialogs.registerContainer(plugin, name, new DialogContainer() {
+        boolean registered = dialogs.registerContainer(plugin, name, new DialogContainer() {
             @Override
             public Inventory inventory(Player player) {
                 Preview shown = previews.get(player.getUniqueId());
@@ -393,6 +402,7 @@ final class CraftStudioDialog implements Listener {
                 return false;
             }
         });
+        if (!registered) plugin.getLogger().warning("DialogEngine rejected Crafting container: " + name);
     }
 
     @EventHandler
@@ -421,9 +431,14 @@ final class CraftStudioDialog implements Listener {
             this.pageKey = pageKey;
         }
 
-        private static Page from(String id) {
-            if (id != null && id.endsWith("." + CATEGORY.id)) return CATEGORY;
-            if (id != null && id.endsWith("." + CRAFTING.id)) return CRAFTING;
+        private static Page from(String id, String requested) {
+            for (Page page : values()) {
+                if (id != null && (id.equals(page.id) || id.endsWith("." + page.id) || id.equals("studio:" + page.id))) {
+                    return page;
+                }
+            }
+            if (CATEGORY.name().equals(requested)) return CATEGORY;
+            if (CRAFTING.name().equals(requested)) return CRAFTING;
             return MAIN;
         }
     }
