@@ -18,3 +18,15 @@ settings:
   ignore_required_items_lore: true
   one_time_crafting: false
   no_item: false
+confirm_crafting:
+  item:
+    display_name: '&aคราฟต์ไอเทมชิ้นนี้'
+    lore:
+      - ''
+      - '&7เงื่อนไขที่ต้องการ'
+      - '{conditions}'
+      - ''
+      - '&fคลิกเพื่อคราฟต์'
+back:
+  click_actions:
+    - "console_command: dmenu open mmorpg_weapons %player%"

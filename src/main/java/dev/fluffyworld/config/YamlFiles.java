@@ -1,5 +1,6 @@
 package dev.fluffyworld.config;
 
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -13,6 +14,25 @@ import java.nio.file.StandardCopyOption;
 public final class YamlFiles {
 
     private YamlFiles() {
+    }
+
+    public static void copyInto(ConfigurationSection target, ConfigurationSection source) {
+        for (String key : source.getKeys(false)) {
+            ConfigurationSection child = source.getConfigurationSection(key);
+            if (child != null) {
+                copyInto(target, key, child);
+            } else {
+                target.set(key, source.get(key));
+            }
+        }
+    }
+
+    public static void copyInto(ConfigurationSection target, String key, ConfigurationSection source) {
+        ConfigurationSection child = target.getConfigurationSection(key);
+        if (child == null) {
+            child = target.createSection(key);
+        }
+        copyInto(child, source);
     }
 
     public static YamlConfiguration read(File file) throws IOException {

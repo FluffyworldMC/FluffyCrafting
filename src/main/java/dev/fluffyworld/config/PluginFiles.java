@@ -116,32 +116,39 @@ public final class PluginFiles {
         return found != null ? found : craftFallback;
     }
 
-    public MenuFrame.Button craftConfirm(MenuFrame frame, CraftRecipe recipe) {
-        if (frame == null) return new MenuFrame.Button(List.of(), null);
-        ConfigurationSection override = confirmOverride(craftingConfig, recipe.category(), recipe.id());
-        MenuFrame.Button button = override == null ? new MenuFrame.Button(frame.confirmSlots(), frame.confirmItem())
-                : MenuFrame.readButton(override, frame.size());
-        return new MenuFrame.Button(button.slots(),
-                Text.expandRecipeLore(button.item(), recipe.requires(), recipe.conditions()));
-    }
-
-    static ConfigurationSection confirmOverride(ConfigurationSection menus, String category, String recipe) {
-        ConfigurationSection specific = confirmSection(menus, recipe);
-        if (specific == null) return null;
-        YamlConfiguration result = new YamlConfiguration();
-        for (String id : new String[]{"default", category, recipe}) {
-            ConfigurationSection section = confirmSection(menus, id);
-            if (section == null) continue;
-            if (section.contains("slot") && !section.contains("slots")) result.set("slots", null);
-            copyInto(result, section);
+    public MenuFrame craftMenu(String id, CraftRecipe recipe) {
+        MenuFrame frame = craftMenu(id);
+        if (frame == null) {
+            return null;
         }
-        return result;
+        frame = frame.overlay(sectionFor(craftingConfig, id));
+        if (recipe == null) {
+            return frame;
+        }
+        frame = frame.overlay(sectionFor(craftingConfig, recipe.category()));
+        frame = frame.overlay(sectionFor(craftingConfig, recipe.id()));
+        return frame.overlay(recipe.menuOverrides());
     }
 
-    private static ConfigurationSection confirmSection(ConfigurationSection menus, String id) {
-        if (id == null || id.isBlank()) return null;
+    public MenuFrame.Button craftConfirm(MenuFrame frame, CraftRecipe recipe) {
+        if (frame == null) {
+            return new MenuFrame.Button(List.of(), null);
+        }
+        return new MenuFrame.Button(frame.confirmSlots(),
+                Text.expandRecipeLore(frame.confirmItem(), recipe.requires(), recipe.conditions()));
+    }
+
+    private static ConfigurationSection sectionFor(ConfigurationSection menus, String id) {
+        if (menus == null || id == null || id.isBlank()) {
+            return null;
+        }
         for (String key : menus.getKeys(false)) {
-            if (key.equalsIgnoreCase(id)) return menus.getConfigurationSection(key + ".confirm_crafting");
+            if (key.equalsIgnoreCase(id)) {
+                ConfigurationSection section = menus.getConfigurationSection(key);
+                if (section != null) {
+                    return section;
+                }
+            }
         }
         return null;
     }
@@ -228,23 +235,9 @@ public final class PluginFiles {
 
     private static ConfigurationSection merge(ConfigurationSection base, ConfigurationSection override) {
         YamlConfiguration merged = new YamlConfiguration();
-        copyInto(merged, base);
-        copyInto(merged, override);
+        YamlFiles.copyInto(merged, base);
+        YamlFiles.copyInto(merged, override);
         return merged;
-    }
-
-    private static void copyInto(ConfigurationSection target, ConfigurationSection source) {
-        for (String key : source.getKeys(false)) {
-            if (source.isConfigurationSection(key)) {
-                ConfigurationSection child = target.getConfigurationSection(key);
-                if (child == null) {
-                    child = target.createSection(key);
-                }
-                copyInto(child, source.getConfigurationSection(key));
-            } else {
-                target.set(key, source.get(key));
-            }
-        }
     }
 
     private record LoadedMenus(MenuFrame fallback, Map<String, MenuFrame> menus, ConfigurationSection source) {

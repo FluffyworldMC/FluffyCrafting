@@ -31,6 +31,30 @@
 
 `title` ใน `menu/main.yml`, `menu/catergory.yml` และ `menu/crafting.yml` รองรับ PlaceholderAPI ตามผู้เล่นที่เปิดเมนู เช่น `title: "&eCrafting &8| &f%player_name%"` ในเมนูหมวดและหน้าคราฟต์สามารถใช้ `{category}` ร่วมด้วย
 
+## Override ปุ่มในไฟล์สูตร
+
+ใน `craftings/*.yml` ใส่ส่วนของปุ่มที่ต้องการทับค่าใน `menu/crafting.yml` ได้โดยตรง เช่น
+
+```yaml
+confirm_crafting:
+  item:
+    display_name: '&aคราฟต์ไอเทมชิ้นนี้'
+    lore:
+      - '&7เงื่อนไข'
+      - '{conditions}'
+
+back:
+  click_actions:
+    - 'console_command: dmenu open mmorpg_weapons %player%'
+
+menu:
+  category:
+    item:
+      display_name: '&eหมวด'
+```
+
+ค่าที่ไม่ได้ระบุจะใช้จาก `menu/crafting.yml` ต่อ เช่น `material` และ `slots` จึง override เฉพาะชื่อหรือ lore ได้ รองรับ `title`, `fill`, `back`, `preview_crafting`, `categories`, `results`, `next_crafting`, `prev_crafting`, `confirm_crafting` และ `ingredient_crafting` ที่ระดับบนสุด ส่วนคีย์ที่ชนกับข้อมูลสูตร เช่น `category` ให้ใส่ใต้ `menu:` (ไม่รองรับ `rows` ในไฟล์สูตร) ลำดับการทับคือ `default` → หมวด → รายการใน `menu/crafting.yml` → ไฟล์สูตร
+
 ## โมเดลไอเทม
 
 ใน `menu/*.yml` และ `categories.yml` ให้ใส่ `item_model` ในส่วน `item` เช่น

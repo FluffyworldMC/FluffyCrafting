@@ -59,7 +59,3 @@ default:
       lore:
         - '&7กลับ'
     click_actions: []
-example_craft:
-  back:
-    click_actions:
-      - "console_command: dmenu open mmorpg_weapons %player%"

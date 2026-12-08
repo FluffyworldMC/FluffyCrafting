@@ -150,7 +150,7 @@ final class CraftStudioDialog implements Listener {
         shown[RESULT] = display(result);
         values.put("fc_recipe_name", label(recipeName(recipe, result), 35));
         var files = plugin.files();
-        var confirm = files.craftConfirm(files.craftMenu(recipe.category()), recipe);
+        var confirm = files.craftConfirm(files.craftMenu(recipe.category(), recipe), recipe);
         values.put("fc_confirm_tooltip", confirmTooltip(confirm.item()));
         values.put("fc_category_name", label(categoryName(recipe.category()), 26));
         values.put("fc_result_amount", recipe.noItem() ? "Action reward" :
@@ -248,16 +248,17 @@ final class CraftStudioDialog implements Listener {
                     context.refresh();
                 }
             }
-            case "back" -> back(context, page, category);
+            case "back" -> back(context, page, category,
+                    page == Page.CRAFTING ? selectedRecipe(category, context.get(RECIPE)) : null);
             default -> { }
         }
     }
 
-    private void back(ClickContext context, Page page, String category) {
+    private void back(ClickContext context, Page page, String category, CraftRecipe recipe) {
         MenuFrame frame = switch (page) {
             case MAIN -> plugin.files().mainMenu();
             case CATEGORY -> plugin.files().categoryMenu(category);
-            case CRAFTING -> plugin.files().craftMenu(category);
+            case CRAFTING -> plugin.files().craftMenu(category, recipe);
         };
         if (frame != null && !frame.backActions().isEmpty()) {
             context.close();

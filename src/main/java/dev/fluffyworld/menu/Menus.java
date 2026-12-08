@@ -98,11 +98,18 @@ public final class Menus {
             return;
         }
         int safeIndex = Math.floorMod(index, recipes.size());
-        if (studio != null && studio.openRecipe(player, recipes.get(safeIndex))) return;
+        CraftRecipe recipe = recipes.get(safeIndex);
+        frame = plugin.files().craftMenu(categoryId, recipe);
+        if (frame == null) {
+            plugin.files().messages().send(player, "menu-not-found", "category", categoryId);
+            plugin.sounds().play(player, "not-found");
+            return;
+        }
+        if (studio != null && studio.openRecipe(player, recipe)) return;
         MenuHolder holder = new MenuHolder(MenuHolder.Kind.CRAFT);
         holder.categoryId(categoryId);
         Inventory inventory = inventory(player, holder, frame);
-        drawCraft(inventory, holder, frame, recipes.get(safeIndex), safeIndex, player);
+        drawCraft(inventory, holder, frame, recipe, safeIndex, player);
         player.openInventory(inventory);
     }
 
@@ -116,7 +123,7 @@ public final class Menus {
                 }
             }
         }
-        MenuFrame frame = plugin.files().craftMenu(recipe.category());
+        MenuFrame frame = plugin.files().craftMenu(recipe.category(), recipe);
         if (frame == null) {
             plugin.files().messages().send(player, "menu-not-found", "category", recipe.category());
             plugin.sounds().play(player, "not-found");
@@ -454,13 +461,14 @@ public final class Menus {
         if (recipes.isEmpty()) {
             return;
         }
-        MenuFrame frame = plugin.files().craftMenu(holder.categoryId());
+        int index = holder.recipeIndex() + (next ? 1 : -1);
+        index = Math.floorMod(index, recipes.size());
+        CraftRecipe recipe = recipes.get(index);
+        MenuFrame frame = plugin.files().craftMenu(holder.categoryId(), recipe);
         if (frame == null) {
             return;
         }
-        int index = holder.recipeIndex() + (next ? 1 : -1);
-        index = Math.floorMod(index, recipes.size());
-        drawCraft(holder.getInventory(), holder, frame, recipes.get(index), index, player);
+        drawCraft(holder.getInventory(), holder, frame, recipe, index, player);
         player.updateInventory();
     }
 

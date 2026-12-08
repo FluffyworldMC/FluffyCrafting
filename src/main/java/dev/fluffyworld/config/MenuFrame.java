@@ -3,12 +3,14 @@ package dev.fluffyworld.config;
 import dev.fluffyworld.item.ItemBuilder;
 import dev.fluffyworld.util.Slots;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.List;
 
 public final class MenuFrame {
 
+    private final ConfigurationSection source;
     private final int size;
     private final String title;
     private final List<Integer> fillSlots;
@@ -32,6 +34,7 @@ public final class MenuFrame {
     private final ItemStack categoryItem;
 
     private MenuFrame(
+            ConfigurationSection source,
             int size,
             String title,
             List<Integer> fillSlots,
@@ -54,6 +57,7 @@ public final class MenuFrame {
             int categorySlot,
             ItemStack categoryItem
     ) {
+        this.source = source;
         this.size = size;
         this.title = title;
         this.fillSlots = fillSlots;
@@ -108,6 +112,7 @@ public final class MenuFrame {
         int resultSlot = results.slots.isEmpty() ? -1 : results.slots.get(0);
         int categorySlot = category.slots.isEmpty() ? -1 : category.slots.get(0);
         return new MenuFrame(
+                section,
                 size,
                 title,
                 fillSlots,
@@ -130,6 +135,29 @@ public final class MenuFrame {
                 categorySlot,
                 category.item
         );
+    }
+
+    public MenuFrame overlay(ConfigurationSection overrides) {
+        if (overrides == null || overrides.getKeys(false).isEmpty()) {
+            return this;
+        }
+        YamlConfiguration merged = new YamlConfiguration();
+        YamlFiles.copyInto(merged, source);
+        for (String key : overrides.getKeys(false)) {
+            if (key.equalsIgnoreCase("rows")) {
+                continue;
+            }
+            ConfigurationSection section = overrides.getConfigurationSection(key);
+            if (section == null) {
+                merged.set(key, overrides.get(key));
+                continue;
+            }
+            if (section.contains("slot") && !section.contains("slots")) {
+                merged.set(key + ".slots", null);
+            }
+            YamlFiles.copyInto(merged, key, section);
+        }
+        return parse(merged);
     }
 
     public int size() {
