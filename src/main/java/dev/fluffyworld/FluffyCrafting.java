@@ -7,6 +7,7 @@ import dev.fluffyworld.config.PluginFiles;
 import dev.fluffyworld.database.CraftDatabase;
 import dev.fluffyworld.database.CraftedOnce;
 import dev.fluffyworld.database.DatabaseListener;
+import dev.fluffyworld.craft.CraftActions;
 import dev.fluffyworld.craft.Crafter;
 import dev.fluffyworld.craft.RecipeStore;
 import dev.fluffyworld.hook.MmoItemsHook;
@@ -35,6 +36,7 @@ public final class FluffyCrafting extends JavaPlugin {
     private RecipeStore recipes;
     private Menus menus;
     private Crafter crafter;
+    private CraftActions actions;
     private CraftSounds sounds;
     private CraftDatabase database;
     private CraftedOnce crafted;
@@ -51,6 +53,7 @@ public final class FluffyCrafting extends JavaPlugin {
         placeholders = new PlaceholderHook(getLogger());
         recipes = new RecipeStore(getDataFolder(), getLogger());
         crafter = new Crafter(this);
+        actions = new CraftActions(this);
         sounds = new CraftSounds(this);
         menus = new Menus(this);
         try {
@@ -152,6 +155,10 @@ public final class FluffyCrafting extends JavaPlugin {
 
     public Crafter crafter() {
         return crafter;
+    }
+
+    public CraftActions actions() {
+        return actions;
     }
 
     public CraftSounds sounds() {

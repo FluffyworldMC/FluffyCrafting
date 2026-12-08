@@ -447,6 +447,8 @@ public final class Menus {
         };
         plugin.files().messages().send(player, key);
         plugin.sounds().play(player, sound);
+        plugin.actions().run(player, "confirm-crafting");
+        plugin.actions().run(player, key);
     }
 
     private void turnPage(Player player, MenuHolder holder, boolean next) {

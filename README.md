@@ -55,6 +55,22 @@ menu:
 
 ค่าที่ไม่ได้ระบุจะใช้จาก `menu/crafting.yml` ต่อ เช่น `material` และ `slots` จึง override เฉพาะชื่อหรือ lore ได้ รองรับ `title`, `fill`, `back`, `preview_crafting`, `categories`, `results`, `next_crafting`, `prev_crafting`, `confirm_crafting` และ `ingredient_crafting` ที่ระดับบนสุด ส่วนคีย์ที่ชนกับข้อมูลสูตร เช่น `category` ให้ใส่ใต้ `menu:` (ไม่รองรับ `rows` ในไฟล์สูตร) ลำดับการทับคือ `default` → หมวด → รายการใน `menu/crafting.yml` → ไฟล์สูตร
 
+## Actions เมื่อกดยืนยันคราฟต์
+
+ใน `config.yml` กำหนดคำสั่งที่รันตอนกดปุ่มยืนยันคราฟต์ได้ โดยใช้รูปแบบเดียวกับ `actions_when_crafted`
+
+```yaml
+actions:
+  confirm-crafting:
+    - "[console] toast send %player% ..."
+  craft-success:
+    - "[console] toast send %player% ..."
+```
+
+- `confirm-crafting` ทำงานทุกครั้งที่กดยืนยันคราฟต์
+- คีย์ผลลัพธ์ เช่น `craft-success`, `craft-fail-items`, `craft-fail-soulbound` ทำงานตามผลที่เกิดขึ้น
+- ใช้ `[console]` หรือ `[player]` นำหน้าคำสั่ง และรองรับ `%player%` กับ PlaceholderAPI
+
 ## Soulbound
 
 วัตถุดิบที่เป็นไอเทม MMOItems และติด soulbound อยู่จะถูกตรวจสอบตอนคราฟต์

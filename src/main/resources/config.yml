@@ -20,6 +20,19 @@ sounds:
     volume: 1.0
     pitch: 1.0
 
+# คำสั่งที่รันเมื่อกดยืนยันคราฟต์ ใช้ [console] หรือ [player] นำหน้า
+# ใช้ actions.confirm-crafting สำหรับทุกครั้งที่กดยืนยัน หรือใช้คีย์ผลลัพธ์ด้านล่างตามผลที่เกิดขึ้น
+actions:
+  confirm-crafting: []
+  craft-success: []
+  craft-fail-condition: []
+  craft-fail-items: []
+  craft-fail-soulbound: []
+  craft-fail-space: []
+  craft-fail-result: []
+  one-time-error: []
+  data-loading: []
+
 database:
   type: h2
   h2:
