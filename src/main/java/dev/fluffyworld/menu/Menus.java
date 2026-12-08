@@ -432,6 +432,7 @@ public final class Menus {
             case SUCCESS -> "craft-success";
             case CONDITION -> "craft-fail-condition";
             case ITEMS -> "craft-fail-items";
+            case SOULBOUND -> "craft-fail-soulbound";
             case SPACE -> "craft-fail-space";
             case RESULT_ITEM -> "craft-fail-result";
             case ONCE -> "one-time-error";
@@ -439,7 +440,7 @@ public final class Menus {
         };
         String sound = switch (result) {
             case SUCCESS -> "success";
-            case CONDITION, ONCE, LOADING -> "condition";
+            case CONDITION, SOULBOUND, ONCE, LOADING -> "condition";
             case ITEMS -> "missing-items";
             case SPACE -> "inventory-full";
             case RESULT_ITEM -> "not-found";

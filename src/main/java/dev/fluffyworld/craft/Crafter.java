@@ -1,6 +1,7 @@
 package dev.fluffyworld.craft;
 
 import dev.fluffyworld.FluffyCrafting;
+import dev.fluffyworld.hook.MmoItemsHook;
 import dev.fluffyworld.item.ItemSpec;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -17,6 +18,7 @@ public final class Crafter {
         SUCCESS,
         CONDITION,
         ITEMS,
+        SOULBOUND,
         SPACE,
         RESULT_ITEM,
         ONCE,
@@ -63,8 +65,13 @@ public final class Crafter {
             ItemStack stack = storage[slot];
             remaining[slot] = stack == null || stack.getType().isAir() ? 0 : stack.getAmount();
         }
+        MmoItemsHook.Soulbound[] owners = new MmoItemsHook.Soulbound[storage.length];
+        boolean[] ownersChecked = new boolean[storage.length];
+        boolean soulboundFound = false;
+        int soulboundLevel = 0;
         Map<Integer, Integer> take = new HashMap<>();
         for (ItemSpec need : needs) {
+            boolean blockedByOwner = false;
             int left = need.amount();
             for (int slot = 0; slot < storage.length && left > 0; slot++) {
                 if (remaining[slot] <= 0 || storage[slot] == null) {
@@ -80,19 +87,39 @@ public final class Crafter {
                 )) {
                     continue;
                 }
+                MmoItemsHook.Soulbound owner = owner(slot, storage, owners, ownersChecked);
+                if (owner != null && !owner.owner().equals(player.getUniqueId())) {
+                    blockedByOwner = true;
+                    continue;
+                }
                 int used = Math.min(remaining[slot], left);
                 remaining[slot] -= used;
                 left -= used;
                 take.merge(slot, used, Integer::sum);
+                if (owner != null) {
+                    soulboundFound = true;
+                    soulboundLevel = Math.max(soulboundLevel, owner.level());
+                }
             }
             if (left > 0) {
-                return Result.ITEMS;
+                return blockedByOwner ? Result.SOULBOUND : Result.ITEMS;
             }
         }
         if (!recipe.noItem()) {
             ItemStack[] preview = copy(storage);
             apply(preview, take);
             List<ItemStack> giving = result.createStacks(plugin.mmoItems());
+            if (soulboundFound) {
+                MmoItemsHook.Soulbound owner = new MmoItemsHook.Soulbound(
+                        player.getUniqueId(), player.getName(), soulboundLevel);
+                for (int index = 0; index < giving.size(); index++) {
+                    ItemStack bound = plugin.mmoItems().bind(giving.get(index), owner);
+                    if (bound == null) {
+                        return Result.RESULT_ITEM;
+                    }
+                    giving.set(index, bound);
+                }
+            }
             if (!fits(preview, giving)) {
                 return Result.SPACE;
             }
@@ -113,6 +140,19 @@ public final class Crafter {
             plugin.crafted().mark(player, recipe.id());
         }
         return Result.SUCCESS;
+    }
+
+    private MmoItemsHook.Soulbound owner(
+            int slot,
+            ItemStack[] storage,
+            MmoItemsHook.Soulbound[] owners,
+            boolean[] ownersChecked
+    ) {
+        if (!ownersChecked[slot]) {
+            ownersChecked[slot] = true;
+            owners[slot] = plugin.mmoItems().owner(storage[slot]);
+        }
+        return owners[slot];
     }
 
     private static void apply(ItemStack[] storage, Map<Integer, Integer> take) {

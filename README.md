@@ -55,6 +55,15 @@ menu:
 
 ค่าที่ไม่ได้ระบุจะใช้จาก `menu/crafting.yml` ต่อ เช่น `material` และ `slots` จึง override เฉพาะชื่อหรือ lore ได้ รองรับ `title`, `fill`, `back`, `preview_crafting`, `categories`, `results`, `next_crafting`, `prev_crafting`, `confirm_crafting` และ `ingredient_crafting` ที่ระดับบนสุด ส่วนคีย์ที่ชนกับข้อมูลสูตร เช่น `category` ให้ใส่ใต้ `menu:` (ไม่รองรับ `rows` ในไฟล์สูตร) ลำดับการทับคือ `default` → หมวด → รายการใน `menu/crafting.yml` → ไฟล์สูตร
 
+## Soulbound
+
+วัตถุดิบที่เป็นไอเทม MMOItems และติด soulbound อยู่จะถูกตรวจสอบตอนคราฟต์
+
+- ถ้า soulbound เป็นของผู้เล่นอื่น จะคราฟต์ไม่ได้และแจ้งข้อความ `craft-fail-soulbound`
+- ถ้าวัตถุดิบที่ถูกใช้มี soulbound ของผู้เล่น ไอเทมผลจะติด soulbound ของผู้เล่นคนนั้นด้วย โดยใช้ level สูงสุดจากวัตถุดิบที่ใช้
+
+ระบบนี้ทำงานเมื่อเปิดใช้งาน MMOItems เท่านั้น และไอเทมผลต้องเป็นไอเทม MMOItems จึงจะใส่ soulbound ได้
+
 ## โมเดลไอเทม
 
 ใน `menu/*.yml` และ `categories.yml` ให้ใส่ `item_model` ในส่วน `item` เช่น

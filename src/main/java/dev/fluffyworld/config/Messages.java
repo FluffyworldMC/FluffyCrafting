@@ -94,6 +94,7 @@ public final class Messages {
         lines.put("craft-success", "&aคราฟต์สำเร็จ");
         lines.put("craft-fail-condition", "&cคุณยังไม่ผ่านเงื่อนไข");
         lines.put("craft-fail-items", "&cวัตถุดิบไม่ครบ");
+        lines.put("craft-fail-soulbound", "&cมีวัตถุดิบที่ผูกกับผู้เล่นอื่น ไม่สามารถคราฟต์ได้");
         lines.put("craft-fail-space", "&cกระเป๋าเต็ม วางของไม่ไหว");
         lines.put("craft-fail-result", "&cสร้างไอเทมผลไม่ได้");
         lines.put("edit-saved", "&aบันทึกสูตร &e{name} &aหมวด &e{category}");

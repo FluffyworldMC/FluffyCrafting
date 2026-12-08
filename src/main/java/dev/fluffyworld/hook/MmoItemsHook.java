@@ -4,9 +4,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -15,6 +17,9 @@ import java.util.logging.Logger;
  * {@code MMOItems.getTypeName}, {@code MMOItems.getID}, {@code MMOItems.plugin.getItem(type, id)}
  */
 public final class MmoItemsHook {
+
+    public record Soulbound(UUID owner, String name, int level) {
+    }
 
     private final Logger logger;
     private final boolean enabled;
@@ -27,6 +32,18 @@ public final class MmoItemsHook {
     private final Method typeGetId;
     private final Object templates;
     private final Method getTemplateNames;
+    private final boolean soulbound;
+    private final Constructor<?> liveItem;
+    private final Method hasData;
+    private final Method getData;
+    private final Method setData;
+    private final Method newBuilder;
+    private final Method build;
+    private final Object soulboundStat;
+    private final Constructor<?> soulboundData;
+    private final Method soulboundUuid;
+    private final Method soulboundName;
+    private final Method soulboundLevel;
 
     public MmoItemsHook(Logger logger) {
         this.logger = logger;
@@ -42,6 +59,18 @@ public final class MmoItemsHook {
             this.typeGetId = null;
             this.templates = null;
             this.getTemplateNames = null;
+            this.soulbound = false;
+            this.liveItem = null;
+            this.hasData = null;
+            this.getData = null;
+            this.setData = null;
+            this.newBuilder = null;
+            this.build = null;
+            this.soulboundStat = null;
+            this.soulboundData = null;
+            this.soulboundUuid = null;
+            this.soulboundName = null;
+            this.soulboundLevel = null;
             return;
         }
         Method typeName = null;
@@ -54,6 +83,18 @@ public final class MmoItemsHook {
         Object templateManager = null;
         Method templateNames = null;
         boolean ready = false;
+        Constructor<?> liveItemCtor = null;
+        Method hasDataMethod = null;
+        Method getDataMethod = null;
+        Method setDataMethod = null;
+        Method newBuilderMethod = null;
+        Method buildMethod = null;
+        Object soulboundStatField = null;
+        Constructor<?> soulboundDataCtor = null;
+        Method soulboundUuidMethod = null;
+        Method soulboundNameMethod = null;
+        Method soulboundLevelMethod = null;
+        boolean soulboundReady = false;
         try {
             ClassLoader loader = plugin.getClass().getClassLoader();
             Class<?> api = Class.forName("net.Indyuce.mmoitems.MMOItems", true, loader);
@@ -71,6 +112,36 @@ public final class MmoItemsHook {
         } catch (ReflectiveOperationException exception) {
             logger.log(Level.WARNING, "เชื่อม MMOItems ไม่สำเร็จ", exception);
         }
+        if (ready) {
+            try {
+                ClassLoader loader = plugin.getClass().getClassLoader();
+                Class<?> liveClass = Class.forName("net.Indyuce.mmoitems.api.item.mmoitem.LiveMMOItem", true, loader);
+                Class<?> itemClass = Class.forName("net.Indyuce.mmoitems.api.item.mmoitem.MMOItem", true, loader);
+                Class<?> statClass = Class.forName("net.Indyuce.mmoitems.stat.type.ItemStat", true, loader);
+                Class<?> dataClass = Class.forName("net.Indyuce.mmoitems.stat.data.type.StatData", true, loader);
+                Class<?> soulboundDataClass = Class.forName("net.Indyuce.mmoitems.stat.data.SoulboundData", true, loader);
+                Class<?> builderClass = Class.forName("net.Indyuce.mmoitems.api.item.build.ItemStackBuilder", true, loader);
+                Class<?> statsClass = Class.forName("net.Indyuce.mmoitems.ItemStats", true, loader);
+                liveItemCtor = liveClass.getConstructor(ItemStack.class);
+                hasDataMethod = itemClass.getMethod("hasData", statClass);
+                getDataMethod = itemClass.getMethod("getData", statClass);
+                setDataMethod = itemClass.getMethod("setData", statClass, dataClass);
+                newBuilderMethod = itemClass.getMethod("newBuilder");
+                try {
+                    buildMethod = builderClass.getMethod("buildSilently");
+                } catch (NoSuchMethodException exception) {
+                    buildMethod = builderClass.getMethod("build");
+                }
+                soulboundStatField = statsClass.getField("SOULBOUND").get(null);
+                soulboundDataCtor = soulboundDataClass.getConstructor(UUID.class, String.class, int.class);
+                soulboundUuidMethod = soulboundDataClass.getMethod("getUniqueId");
+                soulboundNameMethod = soulboundDataClass.getMethod("getName");
+                soulboundLevelMethod = soulboundDataClass.getMethod("getLevel");
+                soulboundReady = true;
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
+                logger.log(Level.WARNING, "เชื่อมระบบ soulbound ของ MMOItems ไม่สำเร็จ", exception);
+            }
+        }
         this.enabled = ready;
         this.getTypeName = typeName;
         this.getId = id;
@@ -81,10 +152,81 @@ public final class MmoItemsHook {
         this.typeGetId = typeId;
         this.templates = templateManager;
         this.getTemplateNames = templateNames;
+        this.soulbound = soulboundReady;
+        this.liveItem = liveItemCtor;
+        this.hasData = hasDataMethod;
+        this.getData = getDataMethod;
+        this.setData = setDataMethod;
+        this.newBuilder = newBuilderMethod;
+        this.build = buildMethod;
+        this.soulboundStat = soulboundStatField;
+        this.soulboundData = soulboundDataCtor;
+        this.soulboundUuid = soulboundUuidMethod;
+        this.soulboundName = soulboundNameMethod;
+        this.soulboundLevel = soulboundLevelMethod;
     }
 
     public boolean enabled() {
         return enabled;
+    }
+
+    public boolean soulboundEnabled() {
+        return soulbound;
+    }
+
+    public Soulbound owner(ItemStack stack) {
+        if (!soulbound || stack == null || stack.getType().isAir() || read(stack) == null) {
+            return null;
+        }
+        try {
+            Object item = liveItem.newInstance(stack);
+            if (!(Boolean) hasData.invoke(item, soulboundStat)) {
+                return null;
+            }
+            Object data = getData.invoke(item, soulboundStat);
+            if (data == null) {
+                return null;
+            }
+            UUID uuid = (UUID) soulboundUuid.invoke(data);
+            if (uuid == null) {
+                return null;
+            }
+            String name = (String) soulboundName.invoke(data);
+            int level = (Integer) soulboundLevel.invoke(data);
+            return new Soulbound(uuid, name, level);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+            logger.log(Level.WARNING, "อ่าน soulbound ของไอเทม MMOItems ไม่ได้", exception);
+            return null;
+        }
+    }
+
+    public ItemStack bind(ItemStack stack, Soulbound owner) {
+        if (stack == null || stack.getType().isAir() || owner == null || owner.owner() == null) {
+            return stack;
+        }
+        if (!soulbound || read(stack) == null) {
+            return stack;
+        }
+        try {
+            Object item = liveItem.newInstance(stack);
+            Object data = soulboundData.newInstance(
+                    owner.owner(),
+                    owner.name() == null ? "" : owner.name(),
+                    Math.max(1, owner.level())
+            );
+            setData.invoke(item, soulboundStat, data);
+            Object builder = newBuilder.invoke(item);
+            ItemStack built = (ItemStack) build.invoke(builder);
+            if (built == null || built.getType().isAir() || built.getItemMeta() == null) {
+                return null;
+            }
+            ItemStack copy = stack.clone();
+            copy.setItemMeta(built.getItemMeta());
+            return copy;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+            logger.log(Level.WARNING, "ใส่ soulbound ให้ไอเทมผล MMOItems ไม่ได้", exception);
+            return null;
+        }
     }
 
     public String[] read(ItemStack stack) {
