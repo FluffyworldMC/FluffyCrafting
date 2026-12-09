@@ -77,6 +77,7 @@ actions:
 
 - ถ้า soulbound เป็นของผู้เล่นอื่น จะคราฟต์ไม่ได้และแจ้งข้อความ `craft-fail-soulbound`
 - ถ้าวัตถุดิบที่ถูกใช้มี soulbound ของผู้เล่น ไอเทมผลจะติด soulbound ของผู้เล่นคนนั้นด้วย โดยใช้ level สูงสุดจากวัตถุดิบที่ใช้
+- ถ้าเปิด `soulbound: true` ใต้ `settings:` ไอเทมผล MMOItems จะติด soulbound ของผู้เล่นเสมอ (level 1 ถ้าไม่มีวัตถุดิบที่ติด soulbound) และสลับเปิด-ปิดได้จาก editor
 
 ระบบนี้ทำงานเมื่อเปิดใช้งาน MMOItems เท่านั้น และไอเทมผลต้องเป็นไอเทม MMOItems จึงจะใส่ soulbound ได้
 
@@ -99,6 +100,7 @@ requires:
 settings:
   hide_required_items_flags: true
   no_item: false
+  soulbound: false
 ```
 
 วัตถุดิบที่ระบุ `item_model` ต้องมีโมเดลตรงกัน สูตรเก่าที่ไม่มี `item_model` ใช้เงื่อนไขเดิมได้ เมื่อเปิดปลั๊กอินหรือใช้ `/fcraft reload` ระบบจะแปลง `settings` แบบรายการเป็นคีย์ใต้ `settings:` ในไฟล์สูตรเดิม

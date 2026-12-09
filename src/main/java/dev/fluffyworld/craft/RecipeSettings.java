@@ -16,6 +16,7 @@ public final class RecipeSettings {
     public static final String IGNORE_LORE = "ignore_required_items_lore";
     public static final String ONE_TIME = "one_time_crafting";
     public static final String NO_ITEM = "no_item";
+    public static final String SOULBOUND = "soulbound";
 
     public static final List<String> KEYS = List.of(
             HIDE_FLAGS,
@@ -24,7 +25,8 @@ public final class RecipeSettings {
             IGNORE_NAME,
             IGNORE_LORE,
             ONE_TIME,
-            NO_ITEM
+            NO_ITEM,
+            SOULBOUND
     );
 
     private boolean hideFlags = true;
@@ -34,6 +36,7 @@ public final class RecipeSettings {
     private boolean ignoreLore = true;
     private boolean oneTime;
     private boolean noItem;
+    private boolean soulbound;
 
     public static RecipeSettings defaults() {
         return new RecipeSettings();
@@ -51,6 +54,7 @@ public final class RecipeSettings {
         copy.ignoreLore = source.ignoreLore;
         copy.oneTime = source.oneTime;
         copy.noItem = source.noItem;
+        copy.soulbound = source.soulbound;
         return copy;
     }
 
@@ -93,6 +97,7 @@ public final class RecipeSettings {
             case IGNORE_LORE -> ignoreLore;
             case ONE_TIME -> oneTime;
             case NO_ITEM -> noItem;
+            case SOULBOUND -> soulbound;
             default -> false;
         };
     }
@@ -127,6 +132,10 @@ public final class RecipeSettings {
 
     public boolean noItem() {
         return noItem;
+    }
+
+    public boolean soulbound() {
+        return soulbound;
     }
 
     void write(ConfigurationSection section) {
@@ -192,6 +201,7 @@ public final class RecipeSettings {
             case IGNORE_LORE -> ignoreLore = value;
             case ONE_TIME -> oneTime = value;
             case NO_ITEM -> noItem = value;
+            case SOULBOUND -> soulbound = value;
             default -> {
             }
         }

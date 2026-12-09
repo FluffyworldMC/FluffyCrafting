@@ -109,9 +109,9 @@ public final class Crafter {
             ItemStack[] preview = copy(storage);
             apply(preview, take);
             List<ItemStack> giving = result.createStacks(plugin.mmoItems());
-            if (soulboundFound) {
+            if (soulboundFound || recipe.soulbound()) {
                 MmoItemsHook.Soulbound owner = new MmoItemsHook.Soulbound(
-                        player.getUniqueId(), player.getName(), soulboundLevel);
+                        player.getUniqueId(), player.getName(), soulboundFound ? soulboundLevel : 1);
                 for (int index = 0; index < giving.size(); index++) {
                     ItemStack bound = plugin.mmoItems().bind(giving.get(index), owner);
                     if (bound == null) {

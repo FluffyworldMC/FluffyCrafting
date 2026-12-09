@@ -173,6 +173,10 @@ public final class CraftRecipe {
         return settings.noItem();
     }
 
+    public boolean soulbound() {
+        return settings.soulbound();
+    }
+
     public static List<String> cleanList(List<String> lines) {
         List<String> cleaned = new ArrayList<>();
         for (String line : lines) {

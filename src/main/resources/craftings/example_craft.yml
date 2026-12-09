@@ -18,6 +18,7 @@ settings:
   ignore_required_items_lore: true
   one_time_crafting: false
   no_item: false
+  soulbound: false
 confirm_crafting:
   item:
     display_name: '&aคราฟต์ไอเทมชิ้นนี้'

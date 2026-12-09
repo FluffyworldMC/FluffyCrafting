@@ -911,6 +911,7 @@ public final class Menus {
             case RecipeSettings.IGNORE_LORE -> "ไม่สน lore";
             case RecipeSettings.ONE_TIME -> "คราฟต์ครั้งเดียว";
             case RecipeSettings.NO_ITEM -> "ไม่ให้ไอเทมผล";
+            case RecipeSettings.SOULBOUND -> "ติด soulbound";
             default -> key;
         };
     }
@@ -924,6 +925,9 @@ public final class Menus {
         }
         if (RecipeSettings.NO_ITEM.equals(key)) {
             return enabled ? "ไม่ให้ไอเทมผล ใช้คำสั่งตอนคราฟต์" : "ให้ไอเทมผลตามปกติ";
+        }
+        if (RecipeSettings.SOULBOUND.equals(key)) {
+            return enabled ? "ไอเทมผล MMOItems ผูกกับผู้เล่น" : "ไอเทมผลไม่ผูกกับผู้เล่น";
         }
         return enabled ? "ไม่สนค่านี้บนวัตถุดิบ" : "ของในกระเป๋าต้องตรงกับวัตถุดิบ";
     }
