@@ -161,12 +161,12 @@ public final class ItemSpec {
         if (mmo == null) {
             mmo = ItemTags.storedMmo(stack);
         }
+        if (mmo != null) {
+            return "mmoitems;" + mmo[0] + ";" + mmo[1] + ";" + amount;
+        }
         ItemMeta meta = stack.getItemMeta();
         NamespacedKey itemModel = meta == null ? null : meta.getItemModel();
         String modelOption = itemModel == null ? "" : ";item_model=" + itemModel;
-        if (mmo != null) {
-            return "mmoitems;" + mmo[0] + ";" + mmo[1] + ";" + amount + modelOption;
-        }
         StringBuilder builder = new StringBuilder(stack.getType().name()).append(';').append(amount).append(modelOption);
         if (meta != null && meta.hasCustomModelData()) {
             builder.append(";cmd=").append(meta.getCustomModelData());
