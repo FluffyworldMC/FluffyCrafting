@@ -211,11 +211,10 @@ public final class ItemSpec {
         if (mode == Mode.VANILLA && stack.getType() != material) {
             return false;
         }
-        ItemMeta meta = mode == Mode.VANILLA || itemModel != null ? stack.getItemMeta() : null;
-        if (itemModel != null && (meta == null || !itemModel.equals(meta.getItemModel()))) {
-            return false;
-        }
         if (mode == Mode.MMO || mode == Mode.MMO_ID) {
+            if (itemModel != null && !itemModel.equals(itemModelOf(stack.getItemMeta()))) {
+                return false;
+            }
             String[] read = hook.read(stack);
             if (read == null) {
                 return false;
@@ -224,6 +223,10 @@ public final class ItemSpec {
                 return read[1].equalsIgnoreCase(id);
             }
             return read[0].equalsIgnoreCase(type) && read[1].equalsIgnoreCase(id);
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (!Objects.equals(itemModel, itemModelOf(meta)) || hook.read(stack) != null) {
+            return false;
         }
         if (!ignoreCmd) {
             int have = 0;
@@ -249,6 +252,10 @@ public final class ItemSpec {
             return false;
         }
         return true;
+    }
+
+    private static NamespacedKey itemModelOf(ItemMeta meta) {
+        return meta == null ? null : meta.getItemModel();
     }
 
     public boolean sameIngredient(
