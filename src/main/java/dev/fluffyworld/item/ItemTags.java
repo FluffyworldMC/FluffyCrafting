@@ -11,23 +11,12 @@ public final class ItemTags {
     private ItemTags() {
     }
 
-    public static ItemStack markTemplate(ItemStack stack, int amount, String type, String id, String raw) {
+    public static ItemStack markTemplate(ItemStack stack, String raw) {
         ItemStack copy = stack.clone();
-        ItemMeta meta = copy.getItemMeta();
-        if (meta == null) {
-            return copy;
-        }
-        var data = meta.getPersistentDataContainer();
-        data.set(key("template"), PersistentDataType.BYTE, (byte) 1);
-        data.set(key("amount"), PersistentDataType.INTEGER, amount);
-        if (type != null && id != null) {
-            data.set(key("mmo_type"), PersistentDataType.STRING, type);
-            data.set(key("mmo_id"), PersistentDataType.STRING, id);
-        }
-        if (raw != null) {
+        copy.editPersistentDataContainer(data -> {
+            data.set(key("template"), PersistentDataType.BYTE, (byte) 1);
             data.set(key("raw"), PersistentDataType.STRING, raw);
-        }
-        copy.setItemMeta(meta);
+        });
         return copy;
     }
 
@@ -53,38 +42,18 @@ public final class ItemTags {
     }
 
     public static boolean isTemplate(ItemStack stack) {
-        if (stack == null || !stack.hasItemMeta()) {
+        if (stack == null) {
             return false;
         }
-        Byte value = stack.getItemMeta().getPersistentDataContainer().get(key("template"), PersistentDataType.BYTE);
+        Byte value = stack.getPersistentDataContainer().get(key("template"), PersistentDataType.BYTE);
         return value != null && value == 1;
-    }
-
-    public static Integer storedAmount(ItemStack stack) {
-        if (!isTemplate(stack)) {
-            return null;
-        }
-        return stack.getItemMeta().getPersistentDataContainer().get(key("amount"), PersistentDataType.INTEGER);
     }
 
     public static String storedRaw(ItemStack stack) {
         if (!isTemplate(stack)) {
             return null;
         }
-        return stack.getItemMeta().getPersistentDataContainer().get(key("raw"), PersistentDataType.STRING);
-    }
-
-    public static String[] storedMmo(ItemStack stack) {
-        if (!isTemplate(stack) || !stack.hasItemMeta()) {
-            return null;
-        }
-        var data = stack.getItemMeta().getPersistentDataContainer();
-        String type = data.get(key("mmo_type"), PersistentDataType.STRING);
-        String id = data.get(key("mmo_id"), PersistentDataType.STRING);
-        if (type == null || id == null || type.isBlank() || id.isBlank()) {
-            return null;
-        }
-        return new String[]{type, id};
+        return stack.getPersistentDataContainer().get(key("raw"), PersistentDataType.STRING);
     }
 
     private static NamespacedKey key(String name) {

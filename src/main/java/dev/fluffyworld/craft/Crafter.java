@@ -58,7 +58,7 @@ public final class Crafter {
             }
             needs.add(spec);
         }
-        needs.sort(Comparator.comparing(ItemSpec::hasItemModel).reversed());
+        needs.sort(Comparator.comparingInt(ItemSpec::ingredientSpecificity).reversed());
         ItemStack[] storage = player.getInventory().getStorageContents();
         int[] remaining = new int[storage.length];
         for (int slot = 0; slot < storage.length; slot++) {

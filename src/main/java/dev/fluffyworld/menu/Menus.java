@@ -1044,15 +1044,13 @@ public final class Menus {
             plugin.files().messages().send(player, "hold-item");
             return;
         }
+        String raw = ItemSpec.write(hand, plugin.mmoItems());
+        ItemStack template = ItemTags.markTemplate(hand, raw);
         ItemStack current = inventory.getItem(slot);
         if (!empty(current) && !ItemTags.isTemplate(current)) {
             give(player, List.of(current.clone()));
         }
-        ItemStack copy = hand.clone();
-        String[] mmo = plugin.mmoItems().read(copy);
-        String type = mmo == null ? null : mmo[0];
-        String id = mmo == null ? null : mmo[1];
-        inventory.setItem(slot, ItemTags.markTemplate(copy, copy.getAmount(), type, id, null));
+        inventory.setItem(slot, template);
     }
 
     private void replaceTemplate(Player player, Inventory inventory, int slot, ClickType click) {
